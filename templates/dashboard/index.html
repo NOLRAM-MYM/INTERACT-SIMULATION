@@ -58,7 +58,7 @@
         <div class="module-card__icon" aria-hidden="true">💧</div>
         <div class="module-card__body">
           <h3 class="module-card__title" data-i18n="nav-fluids">Fluid Mechanics</h3>
-          <p class="module-card__desc">
+          <p class="module-card__desc" data-i18n="home-card-fluids-desc">
             Pipe flow analysis, Reynolds number, Darcy-Weisbach pressure drop,
             Colebrook-White friction factor, velocity profiles.
           </p>
@@ -67,7 +67,7 @@
           </div>
         </div>
         <div class="module-card__arrow" aria-hidden="true">→</div>
-        <div class="module-card__status module-card__status--active">Active</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
       </a>
 
       <!-- Materials & FEA -->
@@ -75,7 +75,7 @@
         <div class="module-card__icon" aria-hidden="true">🔩</div>
         <div class="module-card__body">
           <h3 class="module-card__title" data-i18n="nav-materials">Materials &amp; FEA</h3>
-          <p class="module-card__desc">
+          <p class="module-card__desc" data-i18n="home-card-materials-desc">
             Finite Element Analysis, beam deflection, stress-strain curves,
             truss analysis, and material deformation simulation.
           </p>
@@ -84,7 +84,7 @@
           </div>
         </div>
         <div class="module-card__arrow" aria-hidden="true">→</div>
-        <div class="module-card__status module-card__status--active">Active</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
       </a>
 
       <!-- Chemistry & Atoms -->
@@ -92,7 +92,7 @@
         <div class="module-card__icon" aria-hidden="true">🧪</div>
         <div class="module-card__body">
           <h3 class="module-card__title" data-i18n="nav-chemistry">Chemistry &amp; Atoms</h3>
-          <p class="module-card__desc">
+          <p class="module-card__desc" data-i18n="home-card-chemistry-desc">
             Periodic table data, atomic properties, crystal structures,
             molecular geometry, and interatomic bonding simulation.
           </p>
@@ -101,7 +101,7 @@
           </div>
         </div>
         <div class="module-card__arrow" aria-hidden="true">→</div>
-        <div class="module-card__status module-card__status--active">Active</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
       </a>
 
       <!-- Physics -->
@@ -109,7 +109,7 @@
         <div class="module-card__icon" aria-hidden="true">⚡</div>
         <div class="module-card__body">
           <h3 class="module-card__title" data-i18n="nav-physics">Physics</h3>
-          <p class="module-card__desc">
+          <p class="module-card__desc" data-i18n="home-card-physics-desc">
             Classical mechanics, thermodynamics, electromagnetism,
             projectile motion, orbital mechanics, and wave optics.
           </p>
@@ -118,7 +118,7 @@
           </div>
         </div>
         <div class="module-card__arrow" aria-hidden="true">→</div>
-        <div class="module-card__status module-card__status--active">Active</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
       </a>
 
       <!-- Tribology -->
@@ -126,7 +126,7 @@
         <div class="module-card__icon" aria-hidden="true">⚙️</div>
         <div class="module-card__body">
           <h3 class="module-card__title" data-i18n="nav-tribology">Tribology &amp; Gears</h3>
-          <p class="module-card__desc">
+          <p class="module-card__desc" data-i18n="home-card-tribology-desc">
             Gears sizing geometry, pitch line linear velocity, contact load, Dowson-Higginson
             elastohydrodynamic lubrication (EHL) oil film thickness and Lambda index.
           </p>
@@ -135,7 +135,25 @@
           </div>
         </div>
         <div class="module-card__arrow" aria-hidden="true">→</div>
-        <div class="module-card__status module-card__status--active">Active</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
+      </a>
+
+      <!-- Molecular & Cellular Biology -->
+      <a href="{% url 'biology:index' %}" class="module-card module-card--biology" id="module-card-biology">
+        <div class="module-card__icon" aria-hidden="true">🧬</div>
+        <div class="module-card__body">
+          <h3 class="module-card__title" data-i18n="nav-biology">Molecular &amp; Cellular Biology</h3>
+          <p class="module-card__desc" data-i18n="home-card-biology-desc">
+            Central dogma (transcription and translation), genetic code, protein
+            physicochemical analysis, animal and plant cells, bacteria, viruses
+            and infection kinetics.
+          </p>
+          <div class="module-card__libs">
+            <span>Python</span><span>Three.js</span><span>Plotly</span>
+          </div>
+        </div>
+        <div class="module-card__arrow" aria-hidden="true">→</div>
+        <div class="module-card__status module-card__status--active" data-i18n="home-card-active">Active</div>
       </a>
 
     </div>
@@ -320,6 +338,7 @@
   .module-card--chemistry::before { background: linear-gradient(90deg, #8b5cf6, #ec4899); }
   .module-card--physics::before   { background: linear-gradient(90deg, #10b981, #3b82f6); }
   .module-card--tribology::before { background: linear-gradient(90deg, #3b82f6, #10b981); }
+  .module-card--biology::before   { background: linear-gradient(90deg, #84cc16, #ec4899); }
 
   .module-card:hover {
     border-color: rgba(139, 92, 246, 0.3);
@@ -406,19 +425,40 @@
       Object.assign(window.TRANSLATIONS.pt, {
         "home-hero-title": "Painel<br><span class=\"gradient-text\">Científico</span>",
         "home-subtitle": "Motor de simulação profissional para Engenharia, Química, Dinâmica de Fluidos, Ciência de Materiais e Física. Alimentado pelo ecossistema científico do Python e visualizado com Plotly e Three.js.",
-        "home-section-title": "Módulos Científicos"
+        "home-section-title": "Módulos Científicos",
+        "home-card-active": "Ativo",
+        "home-card-fluids-desc": "Escoamento em tubulações, número de Reynolds, perda de carga de Darcy-Weisbach, fator de atrito de Colebrook-White e perfis de velocidade.",
+        "home-card-materials-desc": "Análise por Elementos Finitos, deflexão de vigas, curvas tensão-deformação, análise de treliças e simulação da deformação de materiais.",
+        "home-card-chemistry-desc": "Dados da tabela periódica, propriedades atômicas, estruturas cristalinas, geometria molecular e simulação de ligações interatômicas.",
+        "home-card-physics-desc": "Mecânica clássica, termodinâmica, eletromagnetismo, lançamento de projéteis, mecânica orbital e óptica ondulatória.",
+        "home-card-tribology-desc": "Geometria e dimensionamento de engrenagens, velocidade tangencial na linha primitiva, carga de contato, espessura do filme de óleo EHL de Dowson-Higginson e índice Lambda.",
+        "home-card-biology-desc": "Dogma central (transcrição e tradução), código genético, análise físico-química de proteínas, células animal e vegetal, bactérias, vírus e cinética de infecção."
       });
 
       Object.assign(window.TRANSLATIONS.en, {
         "home-hero-title": "Scientific<br><span class=\"gradient-text\">Dashboard</span>",
         "home-subtitle": "Professional simulation engine for Engineering, Chemistry, Fluid Dynamics, Materials Science, and Physics. Powered by Python's scientific ecosystem and visualised with Plotly & Three.js.",
-        "home-section-title": "Scientific Modules"
+        "home-section-title": "Scientific Modules",
+        "home-card-active": "Active",
+        "home-card-fluids-desc": "Pipe flow analysis, Reynolds number, Darcy-Weisbach pressure drop, Colebrook-White friction factor, velocity profiles.",
+        "home-card-materials-desc": "Finite Element Analysis, beam deflection, stress-strain curves, truss analysis, and material deformation simulation.",
+        "home-card-chemistry-desc": "Periodic table data, atomic properties, crystal structures, molecular geometry, and interatomic bonding simulation.",
+        "home-card-physics-desc": "Classical mechanics, thermodynamics, electromagnetism, projectile motion, orbital mechanics, and wave optics.",
+        "home-card-tribology-desc": "Gears sizing geometry, pitch line linear velocity, contact load, Dowson-Higginson elastohydrodynamic lubrication (EHL) oil film thickness and Lambda index.",
+        "home-card-biology-desc": "Central dogma (transcription and translation), genetic code, protein physicochemical analysis, animal and plant cells, bacteria, viruses and infection kinetics."
       });
 
       Object.assign(window.TRANSLATIONS.ja, {
         "home-hero-title": "サイエンス<br><span class=\"gradient-text\">キッズ研究室</span>",
         "home-subtitle": "いろんなものの動き、水や空気のながれ、原子・分子のくみたて、ものの強さを３Dで動かしてみるバーチャルじっけんしつだよ！",
-        "home-section-title": "じっけんコーナー"
+        "home-section-title": "じっけんコーナー",
+        "home-card-active": "あそべるよ",
+        "home-card-fluids-desc": "パイプの中を水がどうながれるかを見てみよう。レイノルズ数やまさつ、ながれのはやさのちがいがわかるよ。",
+        "home-card-materials-desc": "ぼうやはしに力をかけると、どれくらい曲がるかな？もののつよさとのびかたをしらべよう。",
+        "home-card-chemistry-desc": "げんしのしゅるいやつくり、けっしょうや分子のかたち、げんしどうしのつながりを見てみよう。",
+        "home-card-physics-desc": "ボールをなげたらどこまでとぶかな？うごき・ねつ・じしゃく・ひかりのふしぎをしらべよう。",
+        "home-card-tribology-desc": "はぐるまの大きさやまわるはやさ、かみあう力、あぶらのまくのあつさをしらべよう。",
+        "home-card-biology-desc": "DNAからタンパク質ができるしくみ、どうぶつとしょくぶつのさいぼう、さいきんやウイルスのひみつを見てみよう。"
       });
 
       // Auto-apply current language

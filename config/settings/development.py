@@ -24,6 +24,9 @@ try:
     INSTALLED_APPS += ['debug_toolbar']  # noqa: F405
     MIDDLEWARE += ['debug_toolbar.middleware.DebugToolbarMiddleware']  # noqa: F405
     INTERNAL_IPS = ['127.0.0.1']
+    # Expanded, the toolbar covers the right-hand floating panels and the
+    # dashboard hero on every fresh load; start it as the small side tab.
+    DEBUG_TOOLBAR_CONFIG = {'SHOW_COLLAPSED': True}
 except ImportError:
     pass
 
