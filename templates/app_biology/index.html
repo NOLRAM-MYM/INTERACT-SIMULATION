@@ -52,10 +52,19 @@
       <div class="card__header">
         <div>
           <div class="card__title" style="display:flex; align-items:center; gap:8px;">
-            <span id="workbench-title">🧬 3D DNA &amp; Molecular Workbench</span>
+            <span id="workbench-title" data-i18n="bio-wb-title-dna">🧬 3D DNA &amp; Molecular Workbench</span>
             <span class="regime-tag" id="workbench-status" style="font-size:0.65rem; padding:2px 6px;">Dupla Hélice (B-DNA)</span>
           </div>
-          <div class="card__subtitle" id="workbench-desc">Estrutura molecular 3D ultraestrutural em Three.js</div>
+          <div class="card__subtitle" id="workbench-desc" data-i18n="bio-wb-desc-dna">Estrutura molecular 3D ultraestrutural em Three.js</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <select id="sim-speed" class="sim-speed-select" data-i18n-title="bio-sim-speed" aria-label="Velocidade da simulação">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+          </select>
+          <button type="button" class="btn btn--outline" id="toggle-animation" aria-pressed="false" style="padding:6px 12px; font-size:0.75rem; cursor:pointer;" data-i18n="bio-btn-pause">⏸ Pausar</button>
         </div>
       </div>
 
@@ -65,7 +74,7 @@
         </canvas>
 
         <!-- 3D Interactive Hover Tooltip (Raycaster Glassmorphic Overlay) -->
-        <div id="three-tooltip" class="three-tooltip" style="display:none; position:absolute; pointer-events:none; z-index:50; transform:translate(-50%, -120%); transition:opacity 0.15s ease, transform 0.15s ease;">
+        <div id="bio-three-tooltip" class="bio-three-tooltip" style="display:none; position:absolute; pointer-events:none; z-index:50; transform:translate(-50%, -120%); transition:opacity 0.15s ease, transform 0.15s ease;">
           <div class="three-tooltip__content" style="background:rgba(10, 17, 34, 0.88); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid rgba(56, 189, 248, 0.45); border-radius:8px; padding:8px 12px; box-shadow:0 8px 32px rgba(0,0,0,0.6), 0 0 15px rgba(56, 189, 248, 0.25); min-width:180px; max-width:260px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
               <span id="tt-title" style="font-weight:700; font-size:0.8rem; color:#f8fafc; display:flex; align-items:center; gap:4px;">Mitocôndria</span>
@@ -337,8 +346,9 @@
   <!-- 2. RIGHT RESULTS PANEL -->
   <aside class="floating-panel floating-panel--right" id="results-panel" role="dialog" aria-label="Resultados Biológicos" aria-hidden="true">
     <div class="floating-panel__header">
-      <span class="floating-panel__title" id="results-panel-title">📋 Relatório &amp; Síntese</span>
+      <span class="floating-panel__title" id="results-panel-title" data-i18n="bio-results-title">📋 Relatório &amp; Síntese</span>
       <div class="floating-panel__actions">
+        <button class="floating-panel__export" id="export-results" data-i18n="panel-export">⬇ Exportar</button>
         <button class="floating-panel__close" data-i18n-title="panel-close" aria-label="Fechar">✕</button>
       </div>
     </div>
@@ -346,20 +356,20 @@
 
       <!-- Standard KPI Summary Grid -->
       <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-card__label" id="kpi-lbl-1">Tamanho</div>
-          <div class="kpi-card__value" id="prop-symbol">70 pb</div>
-          <div class="kpi-card__sub" id="prop-name">Pares de bases</div>
+        <div class="kpi-card kpi-card--reynolds">
+          <div class="kpi-label" id="kpi-lbl-1">Tamanho</div>
+          <div class="kpi-value" id="prop-symbol">70 pb</div>
+          <div class="kpi-unit" id="prop-name">Pares de bases</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-card__label" id="kpi-lbl-2">Teor GC</div>
-          <div class="kpi-card__value" id="prop-z">48.6%</div>
-          <div class="kpi-card__sub" id="kpi-unit-2">Tm: 74.2 °C</div>
+        <div class="kpi-card kpi-card--velocity">
+          <div class="kpi-label" id="kpi-lbl-2">Teor GC</div>
+          <div class="kpi-value" id="prop-z">48.6%</div>
+          <div class="kpi-unit" id="kpi-unit-2">Tm: 74.2 °C</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-card__label" id="kpi-lbl-3">Massa Molar</div>
-          <div class="kpi-card__value" id="prop-mass">2.41 kDa</div>
-          <div class="kpi-card__sub" id="kpi-unit-3">21 Aminoácidos</div>
+        <div class="kpi-card kpi-card--friction kpi-card--highlight" style="grid-column: span 2;">
+          <div class="kpi-label" id="kpi-lbl-3">Massa Molar</div>
+          <div class="kpi-value" id="prop-mass">2.41 kDa</div>
+          <div class="kpi-unit" id="kpi-unit-3">21 Aminoácidos</div>
         </div>
       </div>
 
@@ -436,7 +446,35 @@ document.addEventListener('DOMContentLoaded', () => {
       "bio-tab-microbes": "Bactérias & Vírus",
       "bio-tab-infection": "Simulador de Infecção Celular",
       "bio-badge-mode": "Modo",
-      "bio-badge-status": "Estado"
+      "bio-badge-status": "Estado",
+      "bio-btn-pause": "⏸ Pausar",
+      "bio-btn-resume": "▶ Retomar",
+      "bio-sim-speed": "Velocidade da simulação",
+      "bio-results-title": "📋 Relatório & Síntese",
+      "bio-title-dna": "Biologia Molecular — Dogma Central da Genética",
+      "bio-desc-dna": "Explore a dupla hélice de DNA em 3D, transcrição para mRNA, ribossomo e tradução proteica.",
+      "bio-wb-title-dna": "🧬 3D DNA & Molecular Workbench",
+      "bio-wb-desc-dna": "Estrutura molecular 3D ultraestrutural em Three.js",
+      "bio-title-cells": "Citologia — Célula Animal vs Célula Vegetal",
+      "bio-desc-cells": "Compare organelas eucarióticas em corte tridimensional: mitocôndrias, cloroplastos, vacúolos e parede celular.",
+      "bio-wb-title-cells": "🌿 Modelo Celular 3D com Organelas",
+      "bio-wb-desc-cells": "Corte transversal anatômico renderizado em Three.js",
+      "bio-title-microbes": "Microbiologia & Virologia — Bactérias e Vírus",
+      "bio-desc-microbes": "Estrutura de bactérias Gram+/- e arquitetura de vírus e bacteriófagos com ancoragem.",
+      "bio-wb-title-microbes": "🦠 Visualizador 3D de Microrganismos",
+      "bio-wb-desc-microbes": "Arquitetura de cápside, flagelos e envelope viral",
+      "bio-title-infection": "Simulador de Infecção Celular & Cinética Imune",
+      "bio-desc-infection": "Ataque patogênico em tempo real contra células animais e vegetais com curvas de lise e resposta imune.",
+      "bio-wb-title-infection": "⚔️ Ataque Viral / Bacteriano à Célula",
+      "bio-wb-desc-infection": "Animação 3D de adsorção, injeção de genoma e resposta celular",
+      "bio-mode-dna": "DNA / Dogma",
+      "bio-mode-cells": "Célula Animal & Vegetal",
+      "bio-mode-microbes": "Bactérias & Vírus",
+      "bio-mode-infection": "Infecção Celular",
+      "bio-status-active": "Ativo",
+      "bio-chart-pathogen": "Carga Viral / Bactérias",
+      "bio-chart-health": "Viabilidade Celular (%)",
+      "bio-chart-atp": "Nível de ATP (%)"
     });
 
     Object.assign(window.TRANSLATIONS.en, {
@@ -445,12 +483,81 @@ document.addEventListener('DOMContentLoaded', () => {
       "bio-tab-microbes": "Bacteria & Viruses",
       "bio-tab-infection": "Cellular Infection Simulator",
       "bio-badge-mode": "Mode",
-      "bio-badge-status": "Status"
+      "bio-badge-status": "Status",
+      "bio-btn-pause": "⏸ Pause",
+      "bio-btn-resume": "▶ Resume",
+      "bio-sim-speed": "Simulation speed",
+      "bio-results-title": "📋 Report & Synthesis",
+      "bio-title-dna": "Molecular Biology — Central Dogma of Genetics",
+      "bio-desc-dna": "Explore the 3D DNA double helix, mRNA transcription, ribosome translation, and protein synthesis.",
+      "bio-wb-title-dna": "🧬 3D DNA & Molecular Workbench",
+      "bio-wb-desc-dna": "Ultrastructural 3D molecular rendering in Three.js",
+      "bio-title-cells": "Cytology — Animal Cell vs Plant Cell",
+      "bio-desc-cells": "Compare eukaryotic organelles in 3D cross-section: mitochondria, chloroplasts, vacuoles, and cell wall.",
+      "bio-wb-title-cells": "🌿 3D Eukaryotic Cell Model",
+      "bio-wb-desc-cells": "Anatomical cross-section rendered in Three.js",
+      "bio-title-microbes": "Microbiology & Virology — Bacteria & Viruses",
+      "bio-desc-microbes": "Gram+/- bacterial morphology and viral / bacteriophage architecture with receptor docking.",
+      "bio-wb-title-microbes": "🦠 3D Microorganism Viewer",
+      "bio-wb-desc-microbes": "Capsid, flagella, and viral envelope architecture",
+      "bio-title-infection": "Cellular Infection & Immune Kinetics Simulator",
+      "bio-desc-infection": "Real-time pathogenic attack on animal and plant cells with lysis and immune response curves.",
+      "bio-wb-title-infection": "⚔️ Viral / Bacterial Cell Attack",
+      "bio-wb-desc-infection": "3D animation of adsorption, genome injection, and cellular response",
+      "bio-mode-dna": "DNA / Dogma",
+      "bio-mode-cells": "Animal & Plant Cell",
+      "bio-mode-microbes": "Bacteria & Viruses",
+      "bio-mode-infection": "Cellular Infection",
+      "bio-status-active": "Active",
+      "bio-chart-pathogen": "Viral / Bacterial Load",
+      "bio-chart-health": "Cell Viability (%)",
+      "bio-chart-atp": "ATP Level (%)"
+    });
+
+    Object.assign(window.TRANSLATIONS.ja, {
+      "bio-tab-dna": "DNAとタンパク質づくり",
+      "bio-tab-cells": "どうぶつ・しょくぶつのさいぼう",
+      "bio-tab-microbes": "さいきんとウイルス",
+      "bio-tab-infection": "さいぼうへのアタック実験",
+      "bio-badge-mode": "モード",
+      "bio-badge-status": "じょうたい",
+      "bio-btn-pause": "⏸ とめる",
+      "bio-btn-resume": "▶ うごかす",
+      "bio-sim-speed": "うごくはやさ",
+      "bio-results-title": "📋 じっけんレポート",
+      "bio-title-dna": "ぶんし生物学 — いのちの設計図（DNA）",
+      "bio-desc-dna": "DNAの二重らせんを３Dで見て、mRNAへのうつしとリボソームでのタンパク質づくりをたしかめよう！",
+      "bio-wb-title-dna": "🧬 ３D DNA・ぶんしスタジオ",
+      "bio-wb-desc-dna": "Three.jsでえがくミクロなぶんしのせかい",
+      "bio-title-cells": "さいぼう学 — 動物さいぼう vs 植物さいぼう",
+      "bio-desc-cells": "ミトコンドリアや葉緑体、えきほう、さいぼうへきなどのつくりを３Dでくらべてみよう！",
+      "bio-wb-title-cells": "🌿 ３Dさいぼうモデル",
+      "bio-wb-desc-cells": "さいぼうの中身がわかる３Dだんめん図",
+      "bio-title-microbes": "びせいぶつ・ウイルス — さいきんとファージ",
+      "bio-desc-microbes": "グラム陽性・陰性さいきんや、ウイルス・T4ファージのかたちを３Dでかんさつしよう！",
+      "bio-wb-title-microbes": "🦠 ３Dびせいぶつビューアー",
+      "bio-wb-desc-microbes": "カプシドやべん毛、スパイクタンパクのこうぞう",
+      "bio-title-infection": "さいぼう感染とめんえきバトル実験",
+      "bio-desc-infection": "ウイルスやさいきんのこうげきに対して、さいぼうのめんえきがどう戦うかグラフで見てみよう！",
+      "bio-wb-title-infection": "⚔️ ウイルス・さいきんのしんにゅう",
+      "bio-wb-desc-infection": "くっつく・注入・ふえる・こわすの４ステップ３Dモデル",
+      "bio-mode-dna": "DNA / 設計図",
+      "bio-mode-cells": "動物・植物さいぼう",
+      "bio-mode-microbes": "さいきん・ウイルス",
+      "bio-mode-infection": "感染バトル",
+      "bio-status-active": "じっけん中",
+      "bio-chart-pathogen": "ウイルス・さいきんのかず",
+      "bio-chart-health": "さいぼうのげんき度 (%)",
+      "bio-chart-atp": "ATPエネルギー (%)"
     });
 
     const currentLang = localStorage.getItem('app-language') || 'pt';
     window.translatePage(currentLang);
   }
+
+  window.addEventListener('language-changed', () => {
+    window.BiologyDashboard?.onLanguageChange();
+  });
 });
 </script>
 {% endblock %}

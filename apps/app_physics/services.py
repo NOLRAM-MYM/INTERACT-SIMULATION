@@ -194,6 +194,7 @@ class MagnetismService:
             return np.array([vx, vy, vz, ax, ay, az])
 
         trajectory = [state.copy()]
+        t_list = [0.0]
         t = 0.0
         steps = int(t_max / dt)
 
@@ -204,14 +205,16 @@ class MagnetismService:
             k4 = derivatives(state + k3 * dt)
 
             state += (k1 + 2.0 * k2 + 2.0 * k3 + k4) * (dt / 6.0)
-            trajectory.append(state.copy())
             t += dt
+            trajectory.append(state.copy())
+            t_list.append(t)
 
         traj_arr = np.array(trajectory)
 
         # Downsample for frontend (~300 samples: smooth enough for three turns)
         step_sz = max(1, len(traj_arr) // 300)
         resampled = traj_arr[::step_sz]
+        t_vals = [float(val) for val in t_list[::step_sz]]
 
         x = resampled[:, 0].tolist()
         y = resampled[:, 1].tolist()
@@ -250,6 +253,7 @@ class MagnetismService:
             cyclotron_f = 0.0
 
         return {
+            "t": t_vals,
             "x": x, "y": y, "z": z,
             "vx": vx, "vy": vy, "vz": vz,
             "Fx": Fx, "Fy": Fy, "Fz": Fz,

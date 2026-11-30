@@ -289,7 +289,8 @@ body.sidebar-collapsed .main-content {
    (no longer 3-column) simulator layout and takes most of the
    viewport height, instead of a fixed 460px carried over from the
    old 3-column layout. */
-#three-canvas {
+#three-canvas,
+.sim-canvas-stage {
   width: 100%;
   height: 78vh;
   min-height: 480px;
@@ -299,9 +300,62 @@ body.sidebar-collapsed .main-content {
   box-shadow: 0 0 20px rgba(139, 92, 246, 0.04);
   transition: box-shadow var(--transition-med), border-color var(--transition-med);
 }
-#three-canvas:hover {
+#three-canvas:hover,
+.sim-canvas-stage:hover {
   box-shadow: 0 0 25px rgba(139, 92, 246, 0.15);
   border-color: rgba(139, 92, 246, 0.3);
+}
+
+/* ---- Viewport animation speed selector pill ---- */
+.sim-speed-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(10, 15, 30, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  transition: border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.sim-speed-control:hover,
+.sim-speed-control:focus-within {
+  border-color: var(--border-accent);
+  color: var(--text-primary);
+  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.2);
+}
+.sim-speed-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+  border: none;
+  border-radius: 9999px;
+  padding: 2px 16px 2px 4px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+  outline: none;
+  transition: color var(--transition-fast);
+}
+.sim-speed-select:hover,
+.sim-speed-select:focus-visible {
+  color: var(--text-accent);
+}
+.sim-speed-select option {
+  background-color: #0b1329;
+  color: #f8fafc;
 }
 
 /* ---- Simulator canvas wrapper ----
@@ -346,6 +400,8 @@ body.focus-mode:has(.sim-fullscreen) .main-content { margin-left: 0; }
 body.focus-mode:has(.sim-fullscreen) .page-header { display: none; }
 body.focus-mode:has(.sim-fullscreen) .page-content { padding-top: 16px; }
 body.focus-mode:has(.sim-fullscreen) #three-canvas,
+body.focus-mode:has(.sim-fullscreen) .sim-canvas-stage,
+body.focus-mode .sim-fullscreen .sim-canvas-stage,
 body.focus-mode:has(.sim-fullscreen) .sim-canvas-wrap--stacked {
   height: calc(100vh - var(--topbar-height) - 190px);
   min-height: 360px;

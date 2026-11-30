@@ -20,7 +20,7 @@
 // is plotly.js-dist@2.33.0 — the same major version npm resolves to; only three
 // actually differs. Neither package is a dependency any more.)
 
-import { showToast, showLoading, hideLoading, retranslate } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, formatNumber, formatSci } from '../modules/shared/utils.js';
 // Shared axios client: CSRF header, 30 s timeout, envelope unwrapping and
 // normalised errors — replacing this page's own copy of the same fetch wrapper.
 import { physicsAPI, describeApiError, latestOnly, isSuperseded } from '../modules/shared/api.js';
@@ -53,6 +53,7 @@ const MAX_PLAYBACK_S = 6;
 // projectile, Lorentz particle or motor rotor. The render loops keep running,
 // so the camera can still be orbited while the motion is paused.
 let playbackPaused = false;
+let playbackSpeed = 1;
 
 // Gravity [m/s²] and air density [kg/m³] for the environment selector.
 const ENVIRONMENTS = {
@@ -347,13 +348,13 @@ const ProjectileForm = {
 const ProjectileUI = {
   updateAll(result, data) {
     const s = result.stats;
-    document.getElementById('range-value').textContent = s.range_drag_m.toFixed(1) + ' m';
-    document.getElementById('height-value').textContent = s.height_drag_m.toFixed(1) + ' m';
+    document.getElementById('range-value').textContent = formatNumber(s.range_drag_m, 1) + ' m';
+    document.getElementById('height-value').textContent = formatNumber(s.height_drag_m, 1) + ' m';
 
     // KPIs
-    document.getElementById('kpi-range-val').textContent = s.range_drag_m.toFixed(1);
-    document.getElementById('kpi-height-val').textContent = s.height_drag_m.toFixed(1);
-    document.getElementById('kpi-time-val').textContent = s.time_drag_s.toFixed(2);
+    document.getElementById('kpi-range-val').textContent = formatNumber(s.range_drag_m, 1);
+    document.getElementById('kpi-height-val').textContent = formatNumber(s.height_drag_m, 1);
+    document.getElementById('kpi-time-val').textContent = formatNumber(s.time_drag_s, 2);
 
     // Workbench status badge
     const statusTag = document.getElementById('workbench-status');
@@ -362,25 +363,25 @@ const ProjectileUI = {
     }
 
     // Detailed Table
-    document.getElementById('tbl-range-vac').textContent = s.range_vacuum_m.toFixed(2) + ' m';
-    document.getElementById('tbl-range-drag').textContent = s.range_drag_m.toFixed(2) + ' m';
-    document.getElementById('tbl-height-vac').textContent = s.height_vacuum_m.toFixed(2) + ' m';
-    document.getElementById('tbl-height-drag').textContent = s.height_drag_m.toFixed(2) + ' m';
-    document.getElementById('tbl-time-vac').textContent = s.time_vacuum_s.toFixed(2) + ' s';
-    document.getElementById('tbl-time-drag').textContent = s.time_drag_s.toFixed(2) + ' s';
-    document.getElementById('tbl-speed-final').textContent = s.final_velocity_drag_m_s.toFixed(2) + ' m/s';
+    document.getElementById('tbl-range-vac').textContent = formatNumber(s.range_vacuum_m, 2) + ' m';
+    document.getElementById('tbl-range-drag').textContent = formatNumber(s.range_drag_m, 2) + ' m';
+    document.getElementById('tbl-height-vac').textContent = formatNumber(s.height_vacuum_m, 2) + ' m';
+    document.getElementById('tbl-height-drag').textContent = formatNumber(s.height_drag_m, 2) + ' m';
+    document.getElementById('tbl-time-vac').textContent = formatNumber(s.time_vacuum_s, 2) + ' s';
+    document.getElementById('tbl-time-drag').textContent = formatNumber(s.time_drag_s, 2) + ' s';
+    document.getElementById('tbl-speed-final').textContent = formatNumber(s.final_velocity_drag_m_s, 2) + ' m/s';
 
     const setCell = (id, text) => {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
     };
-    setCell('tbl-impact-angle', `${s.impact_angle_deg.toFixed(1)}°`);
+    setCell('tbl-impact-angle', `${formatNumber(s.impact_angle_deg, 1)}°`);
     setCell('tbl-terminal', s.terminal_velocity_m_s == null
       ? tr('physics-none', '— (sem ar)')
-      : `${s.terminal_velocity_m_s.toFixed(1)} m/s`);
-    setCell('tbl-drag-energy', `${s.drag_energy_loss_j.toFixed(1)} J`);
-    setCell('tbl-launch-height', `${s.launch_height_m.toFixed(1)} m`);
-    setCell('tbl-env', `${s.gravity_m_s2.toFixed(2)} m/s² · ${s.air_density_kg_m3.toFixed(3)} kg/m³`);
+      : `${formatNumber(s.terminal_velocity_m_s, 1)} m/s`);
+    setCell('tbl-drag-energy', `${formatNumber(s.drag_energy_loss_j, 1)} J`);
+    setCell('tbl-launch-height', `${formatNumber(s.launch_height_m, 1)} m`);
+    setCell('tbl-env', `${formatNumber(s.gravity_m_s2, 2)} m/s² · ${formatNumber(s.air_density_kg_m3, 3)} kg/m³`);
   }
 };
 
@@ -705,7 +706,7 @@ const ProjectileThree = {
       this._lastFrameTime = now;
 
       if (!playbackPaused) {
-        this.animElapsed = (this.animElapsed + dtReal * this.playbackRate) % this.dragDuration;
+        this.animElapsed = (this.animElapsed + dtReal * this.playbackRate * playbackSpeed) % this.dragDuration;
       }
       const frac = this.animElapsed / this.dragDuration;
       const idxFloat = frac * (this.dragCoords.length - 1);
@@ -982,35 +983,39 @@ const MagnetismUI = {
       badge1.style.display = 'inline-flex';
       badge2.style.display = 'none';
       document.getElementById('badge-primary-lbl').textContent = t('physics-mag-lbl-larmor', 'Raio Larmor');
-      document.getElementById('badge-primary-val').textContent = data.stats.larmor_radius_m ? data.stats.larmor_radius_m.toFixed(3) + ' m' : 'Infinito';
+      document.getElementById('badge-primary-val').textContent = data.stats.larmor_radius_m != null
+        ? formatNumber(data.stats.larmor_radius_m, 3) + ' m'
+        : 'Infinito';
 
       lbl1.textContent = t('physics-mag-lbl-larmor', 'Raio de Larmor');
-      val1.textContent = data.stats.larmor_radius_m ? data.stats.larmor_radius_m.toFixed(3) : '∞';
+      val1.textContent = data.stats.larmor_radius_m != null
+        ? formatNumber(data.stats.larmor_radius_m, 3)
+        : '∞';
       unit1.textContent = 'metros';
 
       lbl2.textContent = t('physics-mag-lbl-cyclotron', 'Frequência Ciclotrônica');
-      val2.textContent = data.stats.cyclotron_frequency_hz.toFixed(2);
+      val2.textContent = formatNumber(data.stats.cyclotron_frequency_hz, 2);
       unit2.textContent = 'Hz';
 
-      const fx = data.Fx[0] || 0;
-      const fy = data.Fy[0] || 0;
-      const fz = data.Fz[0] || 0;
-      const f_mag = Math.sqrt(fx*fx + fy*fy + fz*fz);
+      const fx = data.Fx[0] ?? 0;
+      const fy = data.Fy[0] ?? 0;
+      const fz = data.Fz[0] ?? 0;
+      const f_mag = Math.sqrt(fx * fx + fy * fy + fz * fz);
       
       lbl3.textContent = t('physics-mag-lbl-lorentz-init', 'Força de Lorentz Inicial');
-      val3.textContent = f_mag.toExponential(3);
+      val3.textContent = formatSci(f_mag, 4);
       unit3.textContent = 'Newtons';
 
       tbl.innerHTML = `
         <tr><td>Carga Elétrica (q)</td><td>${document.getElementById('q_uc').value} &mu;C</td></tr>
         <tr><td>Massa Partícula (m)</td><td>${document.getElementById('m_mg').value} mg</td></tr>
-        <tr><td>Magnitude Campo B</td><td>${data.stats.magnetic_field_mag_t.toFixed(2)} T</td></tr>
-        <tr><td>Velocidade Perpendicular</td><td>${data.stats.velocity_perp_m_s.toFixed(2)} m/s</td></tr>
-        <tr><td>Velocidade Total</td><td>${data.stats.velocity_total_m_s.toFixed(2)} m/s</td></tr>
-        <tr><td>Frequência Ciclotrônica</td><td>${data.stats.cyclotron_frequency_hz.toFixed(2)} Hz</td></tr>
-        <tr class="results-table__highlight"><td>Força Inicial X</td><td>${fx.toExponential(3)} N</td></tr>
-        <tr class="results-table__highlight"><td>Força Inicial Y</td><td>${fy.toExponential(3)} N</td></tr>
-        <tr class="results-table__highlight"><td>Força Inicial Z</td><td>${fz.toExponential(3)} N</td></tr>
+        <tr><td>Magnitude Campo B</td><td>${formatNumber(data.stats.magnetic_field_mag_t, 2)} T</td></tr>
+        <tr><td>Velocidade Perpendicular</td><td>${formatNumber(data.stats.velocity_perp_m_s, 2)} m/s</td></tr>
+        <tr><td>Velocidade Total</td><td>${formatNumber(data.stats.velocity_total_m_s, 2)} m/s</td></tr>
+        <tr><td>Frequência Ciclotrônica</td><td>${formatNumber(data.stats.cyclotron_frequency_hz, 2)} Hz</td></tr>
+        <tr class="results-table__highlight"><td>Força Inicial X</td><td>${formatSci(fx, 4)} N</td></tr>
+        <tr class="results-table__highlight"><td>Força Inicial Y</td><td>${formatSci(fy, 4)} N</td></tr>
+        <tr class="results-table__highlight"><td>Força Inicial Z</td><td>${formatSci(fz, 4)} N</td></tr>
       `;
 
       // Legend update
@@ -1420,7 +1425,7 @@ const MagnetismThree = {
 
       const larmor = data.stats?.larmor_radius_m;
       setScaleNote(tr('physics-scale-lorentz', 'Órbita ampliada: raio de Larmor = {v}',
-        larmor ? formatLength(larmor) : '∞'));
+        larmor != null ? formatLength(larmor) : '∞'));
 
       // Flight trajectory curve line
       const pathGeo = new THREE.BufferGeometry().setFromPoints(pts);
@@ -1643,7 +1648,7 @@ const MagnetismThree = {
       const deltaS = this._lastStepMs === null || playbackPaused ? 0
         : Math.min((nowMs - this._lastStepMs) / 1000, 0.1);
       this._lastStepMs = nowMs;
-      this._stepAccumulator += deltaS * LORENTZ_STEPS_PER_SECOND;
+      this._stepAccumulator += deltaS * LORENTZ_STEPS_PER_SECOND * playbackSpeed;
       if (this._stepAccumulator >= 1) {
         this.animStep = (this.animStep + Math.floor(this._stepAccumulator)) % this.pathCoords.length;
         this._stepAccumulator %= 1;
@@ -1764,11 +1769,11 @@ const MagnetismMotor = {
       // moment before starting over.
       const tEnd = this.tSeries[this.tSeries.length - 1] || 0.1;
       const hold = 1.5 * this.timeScale;
-      this.simTime = (this.simTime + dt * this.timeScale) % (tEnd + hold);
+      this.simTime = (this.simTime + dt * this.timeScale * playbackSpeed) % (tEnd + hold);
       const t = Math.min(this.simTime, tEnd);
       this.speedRadS = this.interpolateSeries(t, this.tSeries, this.speedSeries);
       this.currentA = this.interpolateSeries(t, this.tSeries, this.iSeries);
-      this.currentAngle += this.speedRadS * this.visualFactor * dt;
+      this.currentAngle += this.speedRadS * this.visualFactor * dt * playbackSpeed;
     }
 
     this.draw();
@@ -2288,6 +2293,65 @@ document.addEventListener('DOMContentLoaded', () => {
   pauseBtn?.addEventListener('click', () => {
     playbackPaused = !playbackPaused;
     syncPauseLabel();
+  });
+
+  document.getElementById('sim-speed')?.addEventListener('change', (e) => {
+    playbackSpeed = parseFloat(e.target.value) || 1;
+  });
+
+  window.registerSimulationExport?.(() => {
+    if (GlobalPhysicsManager.activeTab === 'projectile') {
+      if (!lastResult) return null;
+      return {
+        module: 'physics-projectile',
+        inputs: ProjectileForm.getInputs(),
+        scalars: { ...(lastResult.stats || {}) },
+        series: {
+          x_vacuum_m: lastResult.x_vacuum || [],
+          y_vacuum_m: lastResult.y_vacuum || [],
+          t_drag_s: lastResult.t_drag || [],
+          x_drag_m: lastResult.x_drag || [],
+          y_drag_m: lastResult.y_drag || [],
+        },
+      };
+    }
+
+    const d = MagnetismForm.lastResult;
+    if (!d) return null;
+    const mode = MagnetismForm.currentMode;
+    let series;
+    if (mode === 'lorentz') {
+      series = {
+        t: d.t || [],
+        x: d.x || [],
+        y: d.y || [],
+        z: d.z || [],
+        vx: d.vx || [],
+        vy: d.vy || [],
+        vz: d.vz || [],
+        Fx: d.Fx || [],
+        Fy: d.Fy || [],
+        Fz: d.Fz || [],
+      };
+    } else if (mode === 'poles') {
+      series = {
+        r_m: d.r_profile || [],
+        force_n: d.f_profile || [],
+      };
+    } else {
+      series = {
+        t_s: d.t || [],
+        speed_rpm: d.speed_rpm || [],
+        speed_rad_s: d.speed_rad_s || [],
+        current_a: d.I || [],
+      };
+    }
+    return {
+      module: `physics-${mode}`,
+      inputs: MagnetismForm.getInputs(),
+      scalars: { ...(d.stats || {}) },
+      series,
+    };
   });
 
   // The scale note is built in JS, so translatePage cannot reach it.

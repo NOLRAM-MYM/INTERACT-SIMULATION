@@ -40,6 +40,15 @@ export const ThreeTooltip = (() => {
 
 // ---- Export utilities (results panel "Export" button) ----
 export const exportUtils = (() => {
+  function escapeCSVCell(v) {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function formatCSVRow(cells) {
+    return cells.map(escapeCSVCell).join(',');
+  }
+
   function triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -60,23 +69,39 @@ export const exportUtils = (() => {
   function downloadCSV(rows, filename) {
     if (!rows || !rows.length) return;
     const headers = Object.keys(rows[0]);
-    const escapeCell = (v) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
     const lines = [
-      headers.join(','),
-      ...rows.map(row => headers.map(h => escapeCell(row[h])).join(',')),
+      formatCSVRow(headers),
+      ...rows.map(row => formatCSVRow(headers.map(h => row[h]))),
     ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     triggerDownload(blob, filename.endsWith('.csv') ? filename : `${filename}.csv`);
   }
 
-  return { downloadJSON, downloadCSV };
+  function downloadLinesCSV(lines, filename) {
+    if (!lines || !lines.length) return;
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    triggerDownload(blob, filename.endsWith('.csv') ? filename : `${filename}.csv`);
+  }
+
+  return { downloadJSON, downloadCSV, downloadLinesCSV, formatCSVRow };
 })();
 
 window.ThreeTooltip = ThreeTooltip;
 window.exportUtils = exportUtils;
+
+// ---- Rich simulation dataset export registration ----
+let exportProvider = null;
+
+/**
+ * Register a page callback returning `{ module, inputs, scalars, series }` for
+ * rich JSON + CSV export when the user clicks `#export-results`.
+ * @param {(() => ({module?: string, inputs?: Object, scalars?: Object|Array, series?: Object|Array} | null)) | null} providerFn
+ */
+export function registerSimulationExport(providerFn) {
+  exportProvider = typeof providerFn === 'function' ? providerFn : null;
+}
+
+window.registerSimulationExport = registerSimulationExport;
 
 // ---- Sidebar toggle (desktop collapses, ≤1024 px slides over) ----
 function setupSidebar() {
@@ -164,16 +189,122 @@ function setupLayoutReset() {
   });
 }
 
+function normalizeScalarRows(scalars) {
+  if (!scalars || typeof scalars !== 'object') return [];
+  const entries = Array.isArray(scalars)
+    ? scalars.map((item, idx) => [item?.label ?? item?.name ?? `metric_${idx}`, item])
+    : Object.entries(scalars);
+
+  return entries.map(([key, raw]) => {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'value' in raw) {
+      return {
+        label: raw.label ?? key,
+        value: raw.value ?? '',
+        unit: raw.unit ?? '',
+      };
+    }
+    const value = Array.isArray(raw)
+      ? raw.join('; ')
+      : (raw && typeof raw === 'object' ? JSON.stringify(raw) : raw);
+    return { label: key, value: value ?? '', unit: '' };
+  });
+}
+
+function buildScalarCSVLines(scalars, headerLabel = 'Metric') {
+  const rows = normalizeScalarRows(scalars);
+  if (!rows.length) return [];
+  const hasUnits = rows.some(r => r.unit !== '');
+  const header = hasUnits ? [headerLabel, 'Value', 'Unit'] : [headerLabel, 'Value'];
+  return [
+    exportUtils.formatCSVRow(header),
+    ...rows.map(r => exportUtils.formatCSVRow(
+      hasUnits ? [r.label, r.value, r.unit] : [r.label, r.value],
+    )),
+  ];
+}
+
+function buildSeriesCSVLines(series) {
+  if (!series || typeof series !== 'object') return [];
+  if (Array.isArray(series)) {
+    if (!series.length || typeof series[0] !== 'object' || Array.isArray(series[0])) return [];
+    const headers = Object.keys(series[0]);
+    if (!headers.length) return [];
+    return [
+      exportUtils.formatCSVRow(headers),
+      ...series.map(row => exportUtils.formatCSVRow(headers.map(h => row?.[h] ?? ''))),
+    ];
+  }
+  const cols = Object.entries(series).filter(([, arr]) => Array.isArray(arr));
+  const maxLen = cols.reduce((max, [, arr]) => Math.max(max, arr.length), 0);
+  if (!cols.length || maxLen === 0) return [];
+  const lines = [exportUtils.formatCSVRow(cols.map(([name]) => name))];
+  for (let i = 0; i < maxLen; i += 1) {
+    lines.push(exportUtils.formatCSVRow(cols.map(([, arr]) => (i < arr.length ? arr[i] : ''))));
+  }
+  return lines;
+}
+
+function readRegisteredDataset() {
+  if (typeof exportProvider !== 'function') return null;
+  try {
+    const candidate = exportProvider();
+    if (!candidate || typeof candidate !== 'object') return null;
+    const hasContent = ['inputs', 'scalars', 'series'].some((key) => {
+      const val = candidate[key];
+      return val && typeof val === 'object' && Object.keys(val).length > 0;
+    });
+    return hasContent ? candidate : null;
+  } catch (err) {
+    console.warn('[Export] Simulation export provider failed, falling back to table:', err);
+    return null;
+  }
+}
+
+function buildExportFilename(label) {
+  const slug = String(label || document.title || 'results').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'results';
+  const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  return { slug, filename: `${slug}-${timestamp}` };
+}
+
 // ---- Results export ----
-// Every simulator page renders its results as a .results-table of label/value
-// rows, so this works with zero per-page JS — it reads what is on screen.
-//
-// Pick the *visible* table rather than #results-table. The physics page
-// carries two (#results-table for projectile, #results-table-mag for
-// magnetism) and hides the inactive one; keying on the id alone always
-// exported the projectile rows, even while the magnetism tab was up.
+// Prefers a page-registered rich dataset (`window.registerSimulationExport`)
+// and falls back to scraping the visible `.results-table` DOM rows so every
+// simulator page still works without per-page registration.
 function setupExport() {
   document.getElementById('export-results')?.addEventListener('click', () => {
+    const dataset = readRegisteredDataset();
+
+    if (dataset) {
+      const { slug, filename } = buildExportFilename(dataset.module);
+
+      const richPayload = {
+        module: dataset.module ?? slug,
+        exported_at: new Date().toISOString(),
+        inputs: dataset.inputs ?? {},
+        scalars: dataset.scalars ?? {},
+        series: dataset.series ?? {},
+      };
+
+      const scalarLines = buildScalarCSVLines(dataset.scalars);
+      const seriesLines = buildSeriesCSVLines(dataset.series);
+      let csvLines = [];
+      if (scalarLines.length && seriesLines.length) {
+        csvLines = [...scalarLines, '', ...seriesLines];
+      } else if (scalarLines.length) {
+        csvLines = scalarLines;
+      } else if (seriesLines.length) {
+        csvLines = seriesLines;
+      } else {
+        csvLines = buildScalarCSVLines(dataset.inputs, 'Input');
+      }
+
+      exportUtils.downloadJSON(richPayload, filename);
+      exportUtils.downloadLinesCSV(csvLines, filename);
+      window.showToast?.(t('toast-export-done', 'Results exported (JSON + CSV).'), 'success', 2500);
+      return;
+    }
+
     const isVisible = el => !!(el.offsetParent || el.getClientRects().length);
     const tables = Array.from(document.querySelectorAll('.results-table, #results-table'));
     const table = tables.find(isVisible) || tables[0] || null;
@@ -186,10 +317,7 @@ function setupExport() {
       return;
     }
 
-    const slug = (document.title || 'results').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'results';
-    const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const filename = `${slug}-${timestamp}`;
+    const { filename } = buildExportFilename();
 
     const jsonObj = {};
     rows.forEach(r => { jsonObj[r.label] = r.value; });

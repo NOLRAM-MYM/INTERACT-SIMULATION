@@ -12,13 +12,21 @@
 // - Interactive Raycaster: Hover names, anatomical functions & click focus
 // =================================================================
 
-import { showToast, showLoading, hideLoading } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, debounce } from '../modules/shared/utils.js';
 import {
   createAnimationLoop,
   disposeObject3D,
   resizeRendererToCanvas,
 } from '../modules/shared/three-utils.js';
-import { biologyAPI, describeApiError } from '../modules/shared/api.js';
+import { biologyAPI, describeApiError, latestOnly, isSuperseded } from '../modules/shared/api.js';
+
+const analyzeDnaLatest = latestOnly((seq, config) => biologyAPI.analyzeDna(seq, config));
+const simulateInfectionLatest = latestOnly((params, config) => biologyAPI.simulateInfection(params, config));
+
+const bioT = (key, fallback) => {
+  const lang = localStorage.getItem('app-language') || 'pt';
+  return window.TRANSLATIONS?.[lang]?.[key] || fallback;
+};
 
 
 // =================================================================
@@ -46,13 +54,16 @@ const ThreeBioViewer = {
   tooltipEl: null,
   canvasWrapEl: null,
   clock: null,
+  paused: false,
+  speedMultiplier: 1,
+  simTime: 0,
 
   init() {
     const canvas = document.getElementById('three-canvas');
     if (!canvas || typeof THREE === 'undefined') return;
 
     this.canvasWrapEl = canvas.closest('.sim-canvas-wrap');
-    this.tooltipEl = document.getElementById('three-tooltip');
+    this.tooltipEl = document.getElementById('bio-three-tooltip');
     this.raycaster = new THREE.Raycaster();
     this.mouse = new THREE.Vector2(-999, -999);
     this.targetLookAt = new THREE.Vector3(0, 0, 0);
@@ -244,7 +255,7 @@ const ThreeBioViewer = {
     }
 
     this.tooltipEl.style.display = 'block';
-    this.tooltipEl.style.left = `${Math.min(x, this.canvasWrapEl.clientWidth - 140)}px`;
+    this.tooltipEl.style.left = `${Math.min(x, (this.canvasWrapEl?.clientWidth || 300) - 140)}px`;
     this.tooltipEl.style.top = `${Math.max(y, 40)}px`;
   },
 
@@ -279,15 +290,20 @@ const ThreeBioViewer = {
   renderFrame() {
     if (!this.renderer || !this.scene || !this.camera) return;
 
+    this.onResize();
+
+    const rawDelta = this.clock ? Math.min(this.clock.getDelta(), 0.1) : 0.016;
+    const dt = this.paused ? 0 : rawDelta * this.speedMultiplier;
+    this.simTime += dt;
+
     if (this.controls) this.controls.update();
 
-    if (this.autoRotate && this.activeGroup) {
-      this.activeGroup.rotation.y += 0.0035;
+    if (!this.paused && this.autoRotate && this.activeGroup) {
+      this.activeGroup.rotation.y += 0.21 * dt;
     }
 
     // Delta-time based dynamic physics & organic micro-vibrations
-    const elapsedTime = this.clock ? this.clock.getElapsedTime() : Date.now() * 0.001;
-    this.animatedObjects.forEach(fn => fn(elapsedTime));
+    this.animatedObjects.forEach(fn => fn(this.simTime));
 
     // Smooth Camera Transition (Lerp)
     if (this.transitioning && this.targetCameraPos) {
@@ -300,14 +316,21 @@ const ThreeBioViewer = {
       }
     }
 
-    // Synchronize XYZ sliders
-    if (this.camSliders && !this.transitioning) {
-      if (this.camSliders.x) this.camSliders.x.value = this.camera.position.x;
-      if (this.camSliders.y) this.camSliders.y.value = this.camera.position.y;
-      if (this.camSliders.z) this.camSliders.z.value = this.camera.position.z;
-      if (this.camSliders.valX) this.camSliders.valX.textContent = this.camera.position.x.toFixed(1);
-      if (this.camSliders.valY) this.camSliders.valY.textContent = this.camera.position.y.toFixed(1);
-      if (this.camSliders.valZ) this.camSliders.valZ.textContent = this.camera.position.z.toFixed(1);
+    // Synchronize XYZ sliders (skip whichever slider is currently focused)
+    const cam = this.camSliders;
+    if (cam && !this.transitioning) {
+      if (cam.x && document.activeElement !== cam.x) {
+        cam.x.value = this.camera.position.x;
+        if (cam.valX) cam.valX.textContent = this.camera.position.x.toFixed(2);
+      }
+      if (cam.y && document.activeElement !== cam.y) {
+        cam.y.value = this.camera.position.y;
+        if (cam.valY) cam.valY.textContent = this.camera.position.y.toFixed(2);
+      }
+      if (cam.z && document.activeElement !== cam.z) {
+        cam.z.value = this.camera.position.z;
+        if (cam.valZ) cam.valZ.textContent = this.camera.position.z.toFixed(2);
+      }
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -380,8 +403,8 @@ const ThreeBioViewer = {
       strand1Points.push(p1);
       strand2Points.push(p2);
 
-      // Sugar-phosphate backbone nodes
-      const b1 = new THREE.Mesh(backboneSphereGeo, backboneMat.clone());
+      // Sugar-phosphate backbone nodes (shared material across all spheres)
+      const b1 = new THREE.Mesh(backboneSphereGeo, backboneMat);
       b1.position.copy(p1);
       this.activeGroup.add(b1);
       this.registerInteractive(b1, {
@@ -391,7 +414,7 @@ const ThreeBioViewer = {
         extra: `Posição do nucleotídeo: #${i + 1}`
       });
 
-      const b2 = new THREE.Mesh(backboneSphereGeo, backboneMat.clone());
+      const b2 = new THREE.Mesh(backboneSphereGeo, backboneMat);
       b2.position.copy(p2);
       this.activeGroup.add(b2);
       this.registerInteractive(b2, {
@@ -1286,13 +1309,17 @@ const BiologyDashboard = {
   dnaViewMode: 'helix',
   currentCellType: 'animal',
   currentCellView: '3d-cross',
+  currentInfectionPhase: 2,
   presets: {},
   structures: {},
   lastAnalyzedDna: null,
+  lastInfectionResult: null,
 
   async init() {
     ThreeBioViewer.init();
     this.bindEvents();
+
+    window.registerSimulationExport?.(() => this.getExportPayload());
 
     try {
       this.presets = await biologyAPI.getPresets();
@@ -1304,7 +1331,93 @@ const BiologyDashboard = {
     }
 
     // Trigger initial DNA analysis
-    this.runDnaAnalysis();
+    await this.runDnaAnalysis();
+    this.applyTranslatedHeaders();
+    retranslate();
+  },
+
+  getExportPayload() {
+    if (this.currentTab === 'infection' && this.lastInfectionResult) {
+      const d = this.lastInfectionResult;
+      return {
+        module: 'biology-infection',
+        inputs: {
+          scenario: document.getElementById('bio-infect-scenario')?.value || 'virus_animal',
+          initial_load: parseInt(document.getElementById('bio-slider-load')?.value || '50', 10),
+          immune_defense_level: parseInt(document.getElementById('bio-slider-immune')?.value || '40', 10),
+          treatment: document.getElementById('bio-infect-treatment')?.value || 'none',
+        },
+        scalars: {
+          initial_load: d.initial_load,
+          max_pathogen_count: d.max_pathogen_count,
+          final_cell_health: d.final_cell_health,
+          final_atp: d.final_atp,
+          outcome: d.outcome,
+        },
+        series: d.timeline || [],
+      };
+    }
+
+    if (this.currentTab === 'cells') {
+      const list = this.currentCellType === 'animal' ? this.structures.animal_cell : this.structures.plant_cell;
+      return {
+        module: 'biology-cells',
+        inputs: {
+          cell_type: this.currentCellType,
+          view_mode: this.currentCellView,
+          selected_organelle: document.getElementById('bio-organelle-select')?.value || '',
+        },
+        scalars: {
+          organelle_count: list?.length || 0,
+        },
+        series: list || [],
+      };
+    }
+
+    if (this.currentTab === 'microbes') {
+      const microbeKey = document.getElementById('bio-microbe-select')?.value || 'bacteria_gram_neg';
+      const info = this.structures.microbes?.[microbeKey] || {};
+      return {
+        module: 'biology-microbes',
+        inputs: { microbe: microbeKey },
+        scalars: info,
+        series: [],
+      };
+    }
+
+    if (this.lastAnalyzedDna) {
+      const d = this.lastAnalyzedDna;
+      return {
+        module: 'biology-dna',
+        inputs: {
+          dna_sequence: d.dna_sequence,
+          view_mode: this.dnaViewMode,
+        },
+        scalars: {
+          dna_length: d.dna_length,
+          gc_content_pct: d.gc_content_pct,
+          melting_temp_celsius: d.melting_temp_celsius,
+          protein_mass_da: d.protein_mass_da,
+          protein_mass_kda: d.protein_mass_kda,
+          amino_acid_count: d.amino_acid_count,
+          net_charge_ph74: d.net_charge_ph74,
+          polypeptide_1letter: d.polypeptide_1letter,
+        },
+        series: d.codons || [],
+      };
+    }
+
+    return null;
+  },
+
+  updateAnimationButtonLabel() {
+    const btn = document.getElementById('toggle-animation');
+    if (!btn) return;
+    const paused = ThreeBioViewer.paused;
+    btn.setAttribute('aria-pressed', String(paused));
+    const key = paused ? 'bio-btn-resume' : 'bio-btn-pause';
+    btn.setAttribute('data-i18n', key);
+    btn.textContent = bioT(key, paused ? '▶ Retomar' : '⏸ Pausar');
   },
 
   bindEvents() {
@@ -1315,7 +1428,23 @@ const BiologyDashboard = {
       });
     });
 
-    document.getElementById('btn-bio-transcribe')?.addEventListener('click', () => this.runDnaAnalysis());
+    document.getElementById('toggle-animation')?.addEventListener('click', () => {
+      ThreeBioViewer.paused = !ThreeBioViewer.paused;
+      this.updateAnimationButtonLabel();
+    });
+
+    document.getElementById('sim-speed')?.addEventListener('change', (e) => {
+      ThreeBioViewer.speedMultiplier = parseFloat(e.target.value) || 1;
+    });
+
+    document.getElementById('btn-bio-transcribe')?.addEventListener('click', () => this.runDnaAnalysis({ auto: false }));
+
+    const debouncedDnaSolve = debounce(() => this.runDnaAnalysis({ auto: true }), 350);
+    document.getElementById('bio-dna-input')?.addEventListener('input', () => {
+      const presetSel = document.getElementById('bio-dna-preset-select');
+      if (presetSel && presetSel.value !== 'custom') presetSel.value = 'custom';
+      debouncedDnaSolve();
+    });
 
     document.querySelectorAll('.btn-dna-view').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -1330,7 +1459,7 @@ const BiologyDashboard = {
       const val = e.target.value;
       if (this.presets[val]) {
         document.getElementById('bio-dna-input').value = this.presets[val].dna;
-        this.runDnaAnalysis();
+        this.runDnaAnalysis({ auto: false });
       }
     });
 
@@ -1383,13 +1512,16 @@ const BiologyDashboard = {
 
     const loadSlider = document.getElementById('bio-slider-load');
     const immSlider = document.getElementById('bio-slider-immune');
+    const debouncedInfectionSolve = debounce(() => this.runInfectionSimulation({ auto: true }), 350);
 
     loadSlider?.addEventListener('input', (e) => {
       document.getElementById('bio-val-load').textContent = `${e.target.value} part.`;
+      debouncedInfectionSolve();
     });
 
     immSlider?.addEventListener('input', (e) => {
       document.getElementById('bio-val-immune').textContent = `${e.target.value}%`;
+      debouncedInfectionSolve();
     });
 
     // Read the selected scenario rather than hardcoding the animal-virus case:
@@ -1399,7 +1531,10 @@ const BiologyDashboard = {
 
     for (const phase of [1, 2, 3, 4]) {
       document.getElementById(`btn-infect-phase-${phase}`)?.addEventListener(
-        'click', () => ThreeBioViewer.buildInfectionScene(currentScenario(), phase),
+        'click', () => {
+          this.currentInfectionPhase = phase;
+          ThreeBioViewer.buildInfectionScene(currentScenario(), phase);
+        },
       );
     }
 
@@ -1411,12 +1546,49 @@ const BiologyDashboard = {
       }
     });
 
-    document.getElementById('btn-bio-run-infection')?.addEventListener('click', () => this.runInfectionSimulation());
+    document.getElementById('btn-bio-run-infection')?.addEventListener('click', () => this.runInfectionSimulation({ auto: false }));
     document.getElementById('btn-bio-reset-infection')?.addEventListener('click', () => {
       if (loadSlider) { loadSlider.value = 50; document.getElementById('bio-val-load').textContent = '50 part.'; }
       if (immSlider) { immSlider.value = 40; document.getElementById('bio-val-immune').textContent = '40%'; }
-      this.runInfectionSimulation();
+      this.runInfectionSimulation({ auto: false });
     });
+  },
+
+  applyTranslatedHeaders() {
+    const tab = this.currentTab;
+    const modeBadges = {
+      dna: bioT('bio-mode-dna', 'DNA / Dogma'),
+      cells: bioT('bio-mode-cells', 'Célula Animal & Vegetal'),
+      microbes: bioT('bio-mode-microbes', 'Bactérias & Vírus'),
+      infection: bioT('bio-mode-infection', 'Infecção Celular'),
+    };
+    const modeVal = document.getElementById('bio-mode-val');
+    if (modeVal) modeVal.textContent = modeBadges[tab] || tab;
+    const statusVal = document.getElementById('bio-status-val');
+    if (statusVal) statusVal.textContent = bioT('bio-status-active', 'Ativo');
+
+    const titleMap = {
+      dna: ['bio-title-dna', 'Biologia Molecular — Dogma Central da Genética', 'bio-desc-dna', 'Explore a dupla hélice de DNA em 3D, transcrição para mRNA, ribossomo e tradução proteica.', 'bio-wb-title-dna', '🧬 3D DNA & Molecular Workbench', 'bio-wb-desc-dna', 'Estrutura molecular 3D ultraestrutural em Three.js'],
+      cells: ['bio-title-cells', 'Citologia — Célula Animal vs Célula Vegetal', 'bio-desc-cells', 'Compare organelas eucarióticas em corte tridimensional: mitocôndrias, cloroplastos, vacúolos e parede celular.', 'bio-wb-title-cells', '🌿 Modelo Celular 3D com Organelas', 'bio-wb-desc-cells', 'Corte transversal anatômico renderizado em Three.js'],
+      microbes: ['bio-title-microbes', 'Microbiologia & Virologia — Bactérias e Vírus', 'bio-desc-microbes', 'Estrutura de bactérias Gram+/- e arquitetura de vírus e bacteriófagos com ancoragem.', 'bio-wb-title-microbes', '🦠 Visualizador 3D de Microrganismos', 'bio-wb-desc-microbes', 'Arquitetura de cápside, flagelos e envelope viral'],
+      infection: ['bio-title-infection', 'Simulador de Infecção Celular & Cinética Imune', 'bio-desc-infection', 'Ataque patogênico em tempo real contra células animais e vegetais com curvas de lise e resposta imune.', 'bio-wb-title-infection', '⚔️ Ataque Viral / Bacteriano à Célula', 'bio-wb-desc-infection', 'Animação 3D de adsorção, injeção de genoma e resposta celular'],
+    };
+    const cfg = titleMap[tab];
+    if (cfg) {
+      document.getElementById('page-title').textContent = bioT(cfg[0], cfg[1]);
+      document.getElementById('page-desc').textContent = bioT(cfg[2], cfg[3]);
+      document.getElementById('workbench-title').textContent = bioT(cfg[4], cfg[5]);
+      document.getElementById('workbench-desc').textContent = bioT(cfg[6], cfg[7]);
+    }
+    this.updateAnimationButtonLabel();
+  },
+
+  onLanguageChange() {
+    this.applyTranslatedHeaders();
+    if (this.currentTab === 'infection' && this.lastInfectionResult?.timeline) {
+      this.renderInfectionChart(this.lastInfectionResult.timeline);
+    }
+    retranslate();
   },
 
   setTab(tab) {
@@ -1431,14 +1603,7 @@ const BiologyDashboard = {
       if (el) el.style.display = 'none';
     });
 
-    const modeBadges = {
-      'dna': 'DNA / Dogma',
-      'cells': 'Célula Animal & Vegetal',
-      'microbes': 'Bactérias & Vírus',
-      'infection': 'Infecção Celular'
-    };
-
-    document.getElementById('bio-mode-val').textContent = modeBadges[tab] || tab;
+    this.applyTranslatedHeaders();
 
     const infectionChartCard = document.getElementById('infection-chart-card');
     const polypeptideBox = document.getElementById('polypeptide-box');
@@ -1446,11 +1611,7 @@ const BiologyDashboard = {
 
     if (tab === 'dna') {
       document.getElementById('panel-dna').style.display = 'block';
-      document.getElementById('page-title').textContent = 'Biologia Molecular — Dogma Central da Genética';
-      document.getElementById('page-desc').textContent = 'Explore a dupla hélice de DNA em 3D, transcrição para mRNA, ribossomo e tradução proteica.';
-      document.getElementById('workbench-title').textContent = '🧬 3D DNA & Molecular Workbench';
       document.getElementById('workbench-status').textContent = this.dnaViewMode === 'ribosome' ? 'Ribossomo 70S/80S' : 'Dupla Hélice (B-DNA)';
-      document.getElementById('workbench-desc').textContent = 'Estrutura molecular 3D ultraestrutural em Three.js';
       if (infectionChartCard) infectionChartCard.style.display = 'none';
       if (polypeptideBox) polypeptideBox.style.display = 'block';
       if (threeLegend) {
@@ -1462,15 +1623,11 @@ const BiologyDashboard = {
           <span style="color:#8b5cf6">● Esqueleto Açúcar-Fosfato</span>
         `;
       }
-      this.runDnaAnalysis();
+      this.runDnaAnalysis({ auto: false });
 
     } else if (tab === 'cells') {
       document.getElementById('panel-cells').style.display = 'block';
-      document.getElementById('page-title').textContent = 'Citologia — Célula Animal vs Célula Vegetal';
-      document.getElementById('page-desc').textContent = 'Compare organelas eucarióticas em corte tridimensional: mitocôndrias, cloroplastos, vacúolos e parede celular.';
-      document.getElementById('workbench-title').textContent = '🌿 Modelo Celular 3D com Organelas';
       document.getElementById('workbench-status').textContent = 'Corte Citológico';
-      document.getElementById('workbench-desc').textContent = 'Corte transversal anatômico renderizado em Three.js';
       if (infectionChartCard) infectionChartCard.style.display = 'none';
       if (polypeptideBox) polypeptideBox.style.display = 'none';
       if (threeLegend) {
@@ -1487,11 +1644,7 @@ const BiologyDashboard = {
 
     } else if (tab === 'microbes') {
       document.getElementById('panel-microbes').style.display = 'block';
-      document.getElementById('page-title').textContent = 'Microbiologia & Virologia — Bactérias e Vírus';
-      document.getElementById('page-desc').textContent = 'Estrutura de bactérias Gram+/- e arquitetura de vírus e bacteriófagos com ancoragem.';
-      document.getElementById('workbench-title').textContent = '🦠 Visualizador 3D de Microrganismos';
       document.getElementById('workbench-status').textContent = 'Morfologia Patogênica';
-      document.getElementById('workbench-desc').textContent = 'Arquitetura de cápside, flagelos e envelope viral';
       if (infectionChartCard) infectionChartCard.style.display = 'none';
       if (polypeptideBox) polypeptideBox.style.display = 'none';
       if (threeLegend) {
@@ -1507,11 +1660,7 @@ const BiologyDashboard = {
 
     } else if (tab === 'infection') {
       document.getElementById('panel-infection').style.display = 'block';
-      document.getElementById('page-title').textContent = 'Simulador de Infecção Celular & Cinética Imune';
-      document.getElementById('page-desc').textContent = 'Ataque patogênico em tempo real contra células animais e vegetais com curvas de lise e resposta imune.';
-      document.getElementById('workbench-title').textContent = '⚔️ Ataque Viral / Bacteriano à Célula';
       document.getElementById('workbench-status').textContent = 'Cinética de Invasão';
-      document.getElementById('workbench-desc').textContent = 'Animação 3D de adsorção, injeção de genoma e resposta celular';
       if (infectionChartCard) infectionChartCard.style.display = 'block';
       if (polypeptideBox) polypeptideBox.style.display = 'none';
       if (threeLegend) {
@@ -1523,8 +1672,10 @@ const BiologyDashboard = {
         `;
       }
 
-      this.runInfectionSimulation();
+      this.runInfectionSimulation({ auto: false });
     }
+
+    retranslate();
   },
 
   populateOrganelleSelect(cellType) {
@@ -1559,13 +1710,15 @@ const BiologyDashboard = {
     container.innerHTML = html;
   },
 
-  async runDnaAnalysis() {
+  async runDnaAnalysis({ auto = false } = {}) {
     const input = document.getElementById('bio-dna-input');
-    const seq = input?.value.trim().toUpperCase() || 'ATGGGCATTGTGGAACAATGCTGTACCAGCATCTGCTCCCTCTACCAGCTGGAGAACTACTGCAACTAG';
+    const raw = input?.value.trim().toUpperCase() || '';
+    const seq = raw || (auto ? '' : 'ATGGGCATTGTGGAACAATGCTGTACCAGCATCTGCTCCCTCTACCAGCTGGAGAACTACTGCAACTAG');
+    if (auto && seq.length < 3) return;
 
-    showLoading('Transcrevendo e sintetizando proteína…');
+    if (!auto) showLoading('Transcrevendo e sintetizando proteína…');
     try {
-      const data = await biologyAPI.analyzeDna(seq);
+      const data = await analyzeDnaLatest(seq);
       this.lastAnalyzedDna = data;
 
       const compEl = document.getElementById('bio-dna-complement');
@@ -1604,14 +1757,16 @@ const BiologyDashboard = {
 
       // Render 3D Model
       this.renderDna3D();
+      retranslate();
 
       window.FloatingPanel?.markUpdated('results');
-      showToast('DNA transcrito e traduzido com sucesso!', 'success');
+      if (!auto) showToast('DNA transcrito e traduzido com sucesso!', 'success');
     } catch (e) {
+      if (isSuperseded(e)) return;
       console.error(e);
-      showToast(describeApiError(e, 'Erro ao analisar o DNA.'), 'error');
+      if (!auto) showToast(describeApiError(e, 'Erro ao analisar o DNA.'), 'error');
     } finally {
-      hideLoading();
+      if (!auto) hideLoading();
     }
   },
 
@@ -1667,23 +1822,24 @@ const BiologyDashboard = {
     this.runDnaAnalysis();
   },
 
-  async runInfectionSimulation() {
+  async runInfectionSimulation({ auto = false } = {}) {
     const scenario = document.getElementById('bio-infect-scenario')?.value || 'virus_animal';
     const initialLoad = parseInt(document.getElementById('bio-slider-load')?.value || '50', 10);
     const immuneLevel = parseInt(document.getElementById('bio-slider-immune')?.value || '40', 10);
     const treatment = document.getElementById('bio-infect-treatment')?.value || 'none';
 
-    showLoading('Simulando dinâmica de infecção celular…');
+    if (!auto) showLoading('Simulando dinâmica de infecção celular…');
     try {
-      const data = await biologyAPI.simulateInfection({
+      const data = await simulateInfectionLatest({
         scenario,
         initial_load: initialLoad,
         immune_defense_level: immuneLevel,
         treatment,
         duration_steps: 30
       });
+      this.lastInfectionResult = data;
 
-      ThreeBioViewer.buildInfectionScene(scenario, 2);
+      ThreeBioViewer.buildInfectionScene(scenario, this.currentInfectionPhase || 2);
       this.renderInfectionChart(data.timeline);
 
       document.getElementById('kpi-lbl-1').textContent = 'Pico de Carga';
@@ -1718,13 +1874,15 @@ const BiologyDashboard = {
         `;
       }
 
+      retranslate();
       window.FloatingPanel?.markUpdated('results');
-      showToast('Simulação de infecção concluída!', 'success');
+      if (!auto) showToast('Simulação de infecção concluída!', 'success');
     } catch (e) {
+      if (isSuperseded(e)) return;
       console.error(e);
-      showToast('Erro ao executar simulação de infecção.', 'error');
+      if (!auto) showToast(describeApiError(e, 'Erro ao executar simulação de infecção.'), 'error');
     } finally {
-      hideLoading();
+      if (!auto) hideLoading();
     }
   },
 
@@ -1739,7 +1897,7 @@ const BiologyDashboard = {
     const trace1 = {
       x: times,
       y: pathogen,
-      name: 'Carga Viral / Bactérias',
+      name: bioT('bio-chart-pathogen', 'Carga Viral / Bactérias'),
       type: 'scatter',
       mode: 'lines+markers',
       line: { color: '#ef4444', width: 3 }
@@ -1748,7 +1906,7 @@ const BiologyDashboard = {
     const trace2 = {
       x: times,
       y: health,
-      name: 'Viabilidade Celular (%)',
+      name: bioT('bio-chart-health', 'Viabilidade Celular (%)'),
       type: 'scatter',
       mode: 'lines',
       line: { color: '#10b981', width: 2, dash: 'dot' }
@@ -1757,7 +1915,7 @@ const BiologyDashboard = {
     const trace3 = {
       x: times,
       y: atp,
-      name: 'Nível de ATP (%)',
+      name: bioT('bio-chart-atp', 'Nível de ATP (%)'),
       type: 'scatter',
       mode: 'lines',
       line: { color: '#f59e0b', width: 2 }
@@ -1765,16 +1923,21 @@ const BiologyDashboard = {
 
     const layout = {
       paper_bgcolor: 'transparent',
-      plot_bgcolor: 'transparent',
-      font: { color: '#94a3b8', size: 10 },
-      margin: { t: 20, r: 20, l: 35, b: 35 },
+      plot_bgcolor: '#0d1526',
+      font: { family: 'Inter, sans-serif', color: '#94a3b8', size: 10 },
+      margin: { t: 24, r: 16, l: 40, b: 40 },
       showlegend: true,
       legend: { orientation: 'h', y: -0.25 },
-      xaxis: { gridcolor: 'rgba(255,255,255,0.08)' },
-      yaxis: { gridcolor: 'rgba(255,255,255,0.08)' }
+      modebar: { bgcolor: 'rgba(13, 21, 38, 0.7)', color: '#94a3b8', activecolor: '#38bdf8' },
+      xaxis: { gridcolor: 'rgba(255,255,255,0.06)', zerolinecolor: 'rgba(255,255,255,0.15)' },
+      yaxis: { gridcolor: 'rgba(255,255,255,0.06)', zerolinecolor: 'rgba(255,255,255,0.15)' }
     };
 
-    Plotly.newPlot('infection-plot', [trace1, trace2, trace3], layout, { responsive: true, displayModeBar: false });
+    Plotly.react('infection-plot', [trace1, trace2, trace3], layout, {
+      responsive: true,
+      displaylogo: false,
+      modeBarButtonsToRemove: ['lasso2d', 'select2d'],
+    });
   }
 };
 

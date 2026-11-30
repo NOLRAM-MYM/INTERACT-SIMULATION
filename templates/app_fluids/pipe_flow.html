@@ -46,9 +46,21 @@
           </div>
           <div class="card__subtitle" data-i18n="fluids-wb-sub">Interactive particle velocity field and camera viewport control</div>
         </div>
-        <button class="btn btn--outline" id="toggle-animation" style="padding:6px 12px; font-size:0.75rem;">
-          ⏸ Pause
-        </button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <label class="sim-speed-control">
+            <span aria-hidden="true">⏩</span>
+            <select class="sim-speed-select" id="sim-speed" aria-label="Animation speed">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="4">4x</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn--outline" id="toggle-animation" aria-pressed="false" data-i18n="fluids-btn-pause" data-label-pause="⏸ Pause" data-label-resume="▶ Resume" style="padding:6px 12px; font-size:0.75rem;">
+            ⏸ Pause
+          </button>
+        </div>
       </div>
 
       <div class="sim-canvas-wrap">
@@ -461,6 +473,8 @@
       "fluids-badge-regime": "Regime",
       "fluids-wb-title": "🌀 Bancada 3D de Escoamento",
       "fluids-wb-sub": "Campo de velocidade de partículas interativo e controle de câmera",
+      "fluids-btn-pause": "⏸ Pausar",
+      "fluids-btn-resume": "▶ Retomar",
       "fluids-legend-low": "● Lento",
       "fluids-legend-high": "● Rápido",
       "fluids-profile-title": "📈 Perfil Radial de Velocidade",
@@ -516,6 +530,8 @@
       "fluids-badge-regime": "Flow Regime",
       "fluids-wb-title": "🌀 3D Pipe Flow Workbench",
       "fluids-wb-sub": "Interactive particle velocity field and camera viewport control",
+      "fluids-btn-pause": "⏸ Pause",
+      "fluids-btn-resume": "▶ Resume",
       "fluids-legend-low": "● Low",
       "fluids-legend-high": "● High",
       "fluids-profile-title": "📈 Radial Velocity Profile",
@@ -571,6 +587,8 @@
       "fluids-badge-regime": "ながれ方",
       "fluids-wb-title": "🌀 ３Dパイプの水ながしじっけん",
       "fluids-wb-sub": "水のつぶのうごきをカメラでいろんな向きから見よう",
+      "fluids-btn-pause": "⏸ とめる",
+      "fluids-btn-resume": "▶ うごかす",
       "fluids-legend-low": "● おそい",
       "fluids-legend-high": "● はやい",
       "fluids-profile-title": "📈 パイプの中のスピードのかたち",

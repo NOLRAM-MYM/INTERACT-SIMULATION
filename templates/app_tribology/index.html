@@ -35,10 +35,23 @@
       <div class="card__header">
         <div>
           <div class="card__title" style="display:flex; align-items:center; gap:8px;">
-            <span>🌀 3D Gear Interlock Workbench</span>
+            <span data-i18n="tribology-wb-title">🌀 3D Gear Interlock Workbench</span>
             <span class="regime-tag" id="workbench-status" style="font-size:0.65rem; padding:2px 6px;">Idle</span>
           </div>
-          <div class="card__subtitle">Spur gear profiles rotating dynamically (Three.js)</div>
+          <div class="card__subtitle" data-i18n="tribology-wb-sub">Spur gear profiles rotating dynamically (Three.js)</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <label class="sim-speed-control">
+            <span aria-hidden="true">⏩</span>
+            <select class="sim-speed-select" id="sim-speed" aria-label="Animation speed">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="4">4x</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn--outline" id="toggle-animation" aria-pressed="false" data-i18n="trib-btn-pause" data-label-pause="⏸ Pause" data-label-resume="▶ Resume" style="padding:6px 12px; font-size:0.75rem; cursor:pointer;">⏸ Pause</button>
         </div>
       </div>
 
@@ -49,11 +62,11 @@
       </div>
 
       <div class="velocity-legend" aria-label="Gear labels" style="justify-content:center; gap:16px;">
-        <span style="color:#60a5fa">● Pinion (Z₁)</span>
-        <span style="color:#f59e0b">● Gear (Coroa Z₂)</span>
-        <span style="color:#34d399">● EHL Oil Film</span>
+        <span style="color:#60a5fa" data-i18n="tribology-legend-pinion">● Pinion (Z₁)</span>
+        <span style="color:#f59e0b" data-i18n="tribology-legend-gear">● Gear (Coroa Z₂)</span>
+        <span style="color:#34d399" data-i18n="tribology-legend-film">● EHL Oil Film</span>
       </div>
-      <p style="font-size:0.7rem; color:var(--text-muted); margin-top:8px; text-align:center;">
+      <p style="font-size:0.7rem; color:var(--text-muted); margin-top:8px; text-align:center;" data-i18n="tribology-sim-note">
         * Mesh sized relative to pitch diameters. Interlocks and spins in sync based on speed.
       </p>
     </div>
@@ -62,14 +75,14 @@
     <div class="card">
       <div class="card__header">
         <div>
-          <div class="card__title">📉 EHL Lubrication Zone Sweep</div>
-          <div class="card__subtitle">Lambda Parameter (Λ) vs. Operating Speed (RPM)</div>
+          <div class="card__title" data-i18n="tribology-chart-title">📉 EHL Lubrication Zone Sweep</div>
+          <div class="card__subtitle" data-i18n="tribology-chart-sub">Lambda Parameter (Λ) vs. Operating Speed (RPM)</div>
         </div>
       </div>
       <div id="plotly-chart" style="height:260px; border-radius:8px; overflow:hidden;">
         <div class="chart-placeholder" id="chart-placeholder">
           <span>📉</span>
-          <p>Solve gear parameters to render speed sweep</p>
+          <p data-i18n="tribology-chart-placeholder">Solve gear parameters to render speed sweep</p>
         </div>
       </div>
     </div>
@@ -118,11 +131,11 @@
         </div>
 
         <!-- GEOMETRY -->
-        <div class="form-section-label">📐 Gear Geometry</div>
+        <div class="form-section-label" data-i18n="tribology-sec-geometry">📐 Gear Geometry</div>
 
         <div class="form-group">
           <label class="form-label" for="module_mm">
-            Module <span class="unit-tag">mm</span>
+            <span data-i18n="tribology-lbl-module">Module</span> <span class="unit-tag">mm</span>
           </label>
           <input class="form-input" type="number" id="module_mm" name="module_mm"
                  value="3.0" min="0.1" max="50.0" step="0.1">
@@ -130,23 +143,23 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label" for="pinion_teeth">Pinion Teeth Z₁</label>
+            <label class="form-label" for="pinion_teeth" data-i18n="tribology-lbl-z1">Pinion Teeth Z₁</label>
             <input class="form-input" type="number" id="pinion_teeth" name="pinion_teeth"
                    value="20" min="5" max="500" step="1">
           </div>
           <div class="form-group">
-            <label class="form-label" for="gear_teeth">Gear Teeth Z₂</label>
+            <label class="form-label" for="gear_teeth" data-i18n="tribology-lbl-z2">Gear Teeth Z₂</label>
             <input class="form-input" type="number" id="gear_teeth" name="gear_teeth"
                    value="40" min="5" max="500" step="1">
           </div>
         </div>
 
         <!-- OPERATING CONDITIONS -->
-        <div class="form-section-label">⚙️ Operating Conditions</div>
+        <div class="form-section-label" data-i18n="tribology-sec-operating">⚙️ Operating Conditions</div>
 
         <div class="form-group">
           <label class="form-label" for="pinion_rpm">
-            Pinion Speed <span class="unit-tag">RPM</span>
+            <span data-i18n="tribology-lbl-rpm">Pinion Speed</span> <span class="unit-tag">RPM</span>
           </label>
           <input class="form-input" type="number" id="pinion_rpm" name="pinion_rpm"
                  value="1500.0" min="0.0" max="20000.0" step="50.0">
@@ -154,7 +167,7 @@
 
         <div class="form-group">
           <label class="form-label" for="viscosity_pa_s">
-            Dynamic Viscosity (η₀) <span class="unit-tag">Pa·s</span>
+            <span data-i18n="tribology-lbl-viscosity">Dynamic Viscosity (η₀)</span> <span class="unit-tag">Pa·s</span>
           </label>
           <input class="form-input" type="number" id="viscosity_pa_s" name="viscosity_pa_s"
                  value="0.04" min="0.001" max="100.0" step="0.005">
@@ -162,7 +175,7 @@
 
         <div class="form-group">
           <label class="form-label" for="roughness_um">
-            Surface Roughness (Rq) <span class="unit-tag">μm</span>
+            <span data-i18n="tribology-lbl-roughness">Surface Roughness (Rq)</span> <span class="unit-tag">μm</span>
           </label>
           <input class="form-input" type="number" id="roughness_um" name="roughness_um"
                  value="0.5" min="0.01" max="50.0" step="0.05">
@@ -170,7 +183,7 @@
 
         <div class="form-group">
           <label class="form-label" for="load_n">
-            Tangential Load (Ft) <span class="unit-tag">N</span>
+            <span data-i18n="tribology-lbl-load">Tangential Load (Ft)</span> <span class="unit-tag">N</span>
           </label>
           <input class="form-input" type="number" id="load_n" name="load_n"
                  value="2000.0" min="1.0" max="1000000.0" step="100.0">
@@ -336,17 +349,17 @@
       <!-- KPI Cards stacked in a neat vertical grid -->
       <div class="kpi-grid" id="kpi-grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
         <div class="kpi-card kpi-card--ratio" id="kpi-ratio-card">
-          <div class="kpi-label">Gear Ratio</div>
+          <div class="kpi-label" data-i18n="tribology-kpi-ratio">Gear Ratio</div>
           <div class="kpi-value" id="kpi-ratio-val">—</div>
           <div class="kpi-unit" id="kpi-ratio-desc">—</div>
         </div>
         <div class="kpi-card kpi-card--velocity" id="kpi-velocity-card">
-          <div class="kpi-label">Pitch Speed</div>
+          <div class="kpi-label" data-i18n="tribology-kpi-velocity">Pitch Speed</div>
           <div class="kpi-value" id="kpi-velocity-val">—</div>
           <div class="kpi-unit">m/s</div>
         </div>
         <div class="kpi-card kpi-card--lambda kpi-card--highlight" id="kpi-lambda-card" style="grid-column: span 2;">
-          <div class="kpi-label">Lubrication Regime</div>
+          <div class="kpi-label" data-i18n="tribology-kpi-regime">Lubrication Regime</div>
           <div class="kpi-value" id="kpi-regime-val" style="font-size:1.15rem; word-break:break-all;">—</div>
           <div class="kpi-unit" id="kpi-lambda-desc">Lambda index = —</div>
         </div>
@@ -354,19 +367,19 @@
 
       <!-- Detailed Results Table -->
       <div class="card" id="results-table-card">
-        <div class="card__title" style="margin-bottom:12px;">📋 Sizing &amp; EHL Parameters</div>
+        <div class="card__title" style="margin-bottom:12px;" data-i18n="tribology-tbl-title">📋 Sizing &amp; EHL Parameters</div>
         <table class="results-table" id="results-table" aria-label="Numerical results">
           <tbody>
-            <tr><td>Pinion Diameter (d₁)</td><td id="tbl-d1">—</td></tr>
-            <tr><td>Gear Diameter (d₂)</td><td id="tbl-d2">—</td></tr>
-            <tr><td>Center Distance (a)</td><td id="tbl-a">—</td></tr>
-            <tr><td>Entrainment Speed (u)</td><td id="tbl-u">—</td></tr>
-            <tr><td>Contact Normal Load (F)</td><td id="tbl-f">—</td></tr>
-            <tr><td>Equivalent Radius (R')</td><td id="tbl-radius">—</td></tr>
-            <tr><td>Speed Param (U)</td><td id="tbl-u-param" style="font-size:0.75rem;">—</td></tr>
-            <tr><td>Load Param (W)</td><td id="tbl-w-param" style="font-size:0.75rem;">—</td></tr>
-            <tr><td>Film Thickness (h_min)</td><td id="tbl-hmin" style="color:#60a5fa; font-weight:700;">—</td></tr>
-            <tr class="results-table__highlight"><td>Lambda Index (Λ)</td><td id="tbl-lambda">—</td></tr>
+            <tr><td data-i18n="tribology-row-d1">Pinion Diameter (d₁)</td><td id="tbl-d1">—</td></tr>
+            <tr><td data-i18n="tribology-row-d2">Gear Diameter (d₂)</td><td id="tbl-d2">—</td></tr>
+            <tr><td data-i18n="tribology-row-a">Center Distance (a)</td><td id="tbl-a">—</td></tr>
+            <tr><td data-i18n="tribology-row-u">Entrainment Speed (u)</td><td id="tbl-u">—</td></tr>
+            <tr><td data-i18n="tribology-row-f">Contact Normal Load (F)</td><td id="tbl-f">—</td></tr>
+            <tr><td data-i18n="tribology-row-radius">Equivalent Radius (R')</td><td id="tbl-radius">—</td></tr>
+            <tr><td data-i18n="tribology-row-u-param">Speed Param (U)</td><td id="tbl-u-param" style="font-size:0.75rem;">—</td></tr>
+            <tr><td data-i18n="tribology-row-w-param">Load Param (W)</td><td id="tbl-w-param" style="font-size:0.75rem;">—</td></tr>
+            <tr><td data-i18n="tribology-row-hmin">Film Thickness (h_min)</td><td id="tbl-hmin" style="color:#60a5fa; font-weight:700;">—</td></tr>
+            <tr class="results-table__highlight"><td data-i18n="tribology-row-lambda">Lambda Index (Λ)</td><td id="tbl-lambda">—</td></tr>
           </tbody>
         </table>
       </div>
@@ -417,10 +430,44 @@
     Object.assign(window.TRANSLATIONS.pt, {
       "tribology-title": "Geometria de Engrenagens & Solver de Tribologia",
       "tribology-desc": "Dimensionamento de engrenagens retas (AGMA/ISO) · Lubrificação Elastohidrodinâmica (EHL) de Dowson-Higginson · Análise do regime de lubrificação · Simulação 3D interativa de engrenamento em Three.js",
+      "tribology-wb-title": "🌀 Bancada 3D de Engrenamento",
+      "tribology-wb-sub": "Perfis de engrenagens retas em rotação sincronizada (Three.js)",
+      "trib-btn-pause": "⏸ Pausar",
+      "trib-btn-resume": "▶ Retomar",
+      "tribology-legend-pinion": "● Pinhão (Z₁)",
+      "tribology-legend-gear": "● Coroa (Z₂)",
+      "tribology-legend-film": "● Filme de Óleo EHL",
+      "tribology-sim-note": "* Malha dimensionada pelos diâmetros primitivos. Engrenamento sincronizado pela velocidade.",
+      "tribology-chart-title": "📉 Varredura da Zona de Lubrificação EHL",
+      "tribology-chart-sub": "Parâmetro Lambda (Λ) vs. Velocidade de Operação (RPM)",
+      "tribology-chart-placeholder": "Calcule os parâmetros para gerar a varredura de velocidade",
       "tribology-presets-title": "Predefinidos do Projeto",
       "tribology-presets-sub": "Carregar parâmetros de aplicação de engrenagens",
       "tribology-params-title": "Parâmetros das Engrenagens",
       "tribology-params-sub": "Configure a geometria e força de carga",
+      "tribology-sec-geometry": "📐 Geometria da Engrenagem",
+      "tribology-lbl-module": "Módulo",
+      "tribology-lbl-z1": "Dentes do Pinhão Z₁",
+      "tribology-lbl-z2": "Dentes da Coroa Z₂",
+      "tribology-sec-operating": "⚙️ Condições de Operação",
+      "tribology-lbl-rpm": "Velocidade do Pinhão",
+      "tribology-lbl-viscosity": "Viscosidade Dinâmica (η₀)",
+      "tribology-lbl-roughness": "Rugosidade Superficial (Rq)",
+      "tribology-lbl-load": "Carga Tangencial (Ft)",
+      "tribology-kpi-ratio": "Relação de Transmissão",
+      "tribology-kpi-velocity": "Velocidade Tangencial",
+      "tribology-kpi-regime": "Regime de Lubrificação",
+      "tribology-tbl-title": "📋 Dimensionamento & Parâmetros EHL",
+      "tribology-row-d1": "Diâmetro do Pinhão (d₁)",
+      "tribology-row-d2": "Diâmetro da Coroa (d₂)",
+      "tribology-row-a": "Distância entre Centros (a)",
+      "tribology-row-u": "Velocidade de Arraste (u)",
+      "tribology-row-f": "Carga Normal de Contato (F)",
+      "tribology-row-radius": "Raio Equivalente (R')",
+      "tribology-row-u-param": "Parâmetro de Velocidade (U)",
+      "tribology-row-w-param": "Parâmetro de Carga (W)",
+      "tribology-row-hmin": "Espessura de Filme (h_min)",
+      "tribology-row-lambda": "Índice Lambda (Λ)",
       "trib-regime-boundary": "Limítrofe",
       "trib-regime-mixed": "Misto",
       "trib-regime-hydrodynamic": "Hidrodinâmico Completo"
@@ -429,10 +476,44 @@
     Object.assign(window.TRANSLATIONS.en, {
       "tribology-title": "Gears Geometry & Tribology Solver",
       "tribology-desc": "Spur gear dimensioning (AGMA/ISO) · Dowson-Higginson Elastohydrodynamic Lubrication (EHL) · Lubrication regime analysis · Plotly.js speed sweep · Three.js 3D interlocking gear simulation",
+      "tribology-wb-title": "🌀 3D Gear Interlock Workbench",
+      "tribology-wb-sub": "Spur gear profiles rotating dynamically (Three.js)",
+      "trib-btn-pause": "⏸ Pause",
+      "trib-btn-resume": "▶ Resume",
+      "tribology-legend-pinion": "● Pinion (Z₁)",
+      "tribology-legend-gear": "● Gear (Z₂)",
+      "tribology-legend-film": "● EHL Oil Film",
+      "tribology-sim-note": "* Mesh sized relative to pitch diameters. Interlocks and spins in sync based on speed.",
+      "tribology-chart-title": "📉 EHL Lubrication Zone Sweep",
+      "tribology-chart-sub": "Lambda Parameter (Λ) vs. Operating Speed (RPM)",
+      "tribology-chart-placeholder": "Solve gear parameters to render speed sweep",
       "tribology-presets-title": "Design Presets",
       "tribology-presets-sub": "Load gear application parameters",
       "tribology-params-title": "Gear Parameters",
       "tribology-params-sub": "Configure geometry and load",
+      "tribology-sec-geometry": "📐 Gear Geometry",
+      "tribology-lbl-module": "Module",
+      "tribology-lbl-z1": "Pinion Teeth Z₁",
+      "tribology-lbl-z2": "Gear Teeth Z₂",
+      "tribology-sec-operating": "⚙️ Operating Conditions",
+      "tribology-lbl-rpm": "Pinion Speed",
+      "tribology-lbl-viscosity": "Dynamic Viscosity (η₀)",
+      "tribology-lbl-roughness": "Surface Roughness (Rq)",
+      "tribology-lbl-load": "Tangential Load (Ft)",
+      "tribology-kpi-ratio": "Gear Ratio",
+      "tribology-kpi-velocity": "Pitch Speed",
+      "tribology-kpi-regime": "Lubrication Regime",
+      "tribology-tbl-title": "📋 Sizing & EHL Parameters",
+      "tribology-row-d1": "Pinion Diameter (d₁)",
+      "tribology-row-d2": "Gear Diameter (d₂)",
+      "tribology-row-a": "Center Distance (a)",
+      "tribology-row-u": "Entrainment Speed (u)",
+      "tribology-row-f": "Contact Normal Load (F)",
+      "tribology-row-radius": "Equivalent Radius (R')",
+      "tribology-row-u-param": "Speed Param (U)",
+      "tribology-row-w-param": "Load Param (W)",
+      "tribology-row-hmin": "Film Thickness (h_min)",
+      "tribology-row-lambda": "Lambda Index (Λ)",
       "trib-regime-boundary": "Boundary",
       "trib-regime-mixed": "Mixed",
       "trib-regime-hydrodynamic": "Full Hydrodynamic"
@@ -441,10 +522,44 @@
     Object.assign(window.TRANSLATIONS.ja, {
       "tribology-title": "くるくる歯車とすべる油のひみつ",
       "tribology-desc": "かみあう２つの歯車のサイズを計算して、あいだに入れた油（オイル）が金属どうしをこすれあうのを防ぐひみつ（油膜）をしらべよう！",
+      "tribology-wb-title": "🌀 ３D歯車かみあい実験",
+      "tribology-wb-sub": "かみあって回る歯車の3Dモデル (Three.js)",
+      "trib-btn-pause": "⏸ とめる",
+      "trib-btn-resume": "▶ うごかす",
+      "tribology-legend-pinion": "● 小歯車 (Z₁)",
+      "tribology-legend-gear": "● 大歯車 (Z₂)",
+      "tribology-legend-film": "● 油のまく (EHL)",
+      "tribology-sim-note": "* 歯車の大きさにあわせて回転スピードがシンクロするよ。",
+      "tribology-chart-title": "📉 スピードと油のまくのグラフ",
+      "tribology-chart-sub": "回転スピード (RPM) と油膜パラメータ (Λ)",
+      "tribology-chart-placeholder": "計算するとグラフが出るよ",
       "tribology-presets-title": "つかう歯車セットを選ぶ",
       "tribology-presets-sub": "はやい歯車、ちから強い歯車などに変えられるよ",
       "tribology-params-title": "歯車と油の設定",
       "tribology-params-sub": "歯の数や回すスピード、油のドロドロ度を決めてね",
+      "tribology-sec-geometry": "📐 歯車の形",
+      "tribology-lbl-module": "モジュール",
+      "tribology-lbl-z1": "小歯車の歯数 Z₁",
+      "tribology-lbl-z2": "大歯車の歯数 Z₂",
+      "tribology-sec-operating": "⚙️ うごかす条件",
+      "tribology-lbl-rpm": "回転スピード",
+      "tribology-lbl-viscosity": "油のドロドロ度 (η₀)",
+      "tribology-lbl-roughness": "表面のザラザラ度 (Rq)",
+      "tribology-lbl-load": "かかる力 (Ft)",
+      "tribology-kpi-ratio": "ギア比",
+      "tribology-kpi-velocity": "かみあいスピード",
+      "tribology-kpi-regime": "油のじょうたい",
+      "tribology-tbl-title": "📋 くわしい計算けっか",
+      "tribology-row-d1": "小歯車の直径 (d₁)",
+      "tribology-row-d2": "大歯車の直径 (d₂)",
+      "tribology-row-a": "軸どうしのきょり (a)",
+      "tribology-row-u": "ひきこみスピード (u)",
+      "tribology-row-f": "おしつけ力 (F)",
+      "tribology-row-radius": "とうか半径 (R')",
+      "tribology-row-u-param": "スピード係数 (U)",
+      "tribology-row-w-param": "かじゅう係数 (W)",
+      "tribology-row-hmin": "油のあつさ (h_min)",
+      "tribology-row-lambda": "ラムダ指数 (Λ)",
       "trib-regime-boundary": "あぶらまくが うすい",
       "trib-regime-mixed": "ときどき ふれあう",
       "trib-regime-hydrodynamic": "あぶらまくで まもられている"

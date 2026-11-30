@@ -477,12 +477,9 @@ class PipeFlowService:
                     )
                 )
 
-            dp = fluids.dP_from_K(
-                K=ff * (self.inp.length_m / self.inp.diameter_m),
-                rho=self.inp.density_kg_m3,
-                V=v,
-            )
-            dp_values.append(float(dp))
+            dp_major = self._pressure_drop_major(ff, v)
+            dp_minor = self._pressure_drop_minor(v)
+            dp_values.append(float(dp_major + dp_minor))
 
         return q_values.tolist(), dp_values
 

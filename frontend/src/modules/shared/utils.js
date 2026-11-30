@@ -72,17 +72,76 @@ export function hideLoading() {
   overlay.setAttribute('aria-hidden', 'true');
 }
 
+const LOCALE_MAP = {
+  pt: 'pt-BR',
+  ja: 'ja-JP',
+};
+
+function resolveLocale(opts = {}) {
+  if (opts.useLocale === false) return 'en-US';
+  if (opts.locale) return opts.locale;
+  if (opts.useLocale === true) {
+    const raw = document.documentElement?.lang || localStorage.getItem('app-language') || '';
+    const lang = raw.slice(0, 2).toLowerCase();
+    return LOCALE_MAP[lang] || 'en-US';
+  }
+  return 'en-US';
+}
+
 /**
- * Format a number with thousands separators and appropriate decimal places.
- * @param {number} n
- * @param {number} maxDecimals
+ * Format a finite number with thousands separators and fixed decimals.
+ * @param {number|string|null|undefined} value
+ * @param {number} [decimals=2]
+ * @param {{locale?: string, useLocale?: boolean, fallback?: string, sciDigits?: number, largeDecimals?: number}} [opts]
  * @returns {string}
  */
-export function formatNumber(n, maxDecimals = 4) {
-  if (n === undefined || n === null || isNaN(n)) return '—';
-  if (Math.abs(n) >= 1e6)  return n.toExponential(3);
-  if (Math.abs(n) >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
-  return n.toFixed(maxDecimals);
+export function formatNumber(value, decimals = 2, opts = {}) {
+  const fallback = opts.fallback ?? '—';
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+    return fallback;
+  }
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return fallback;
+
+  // Normalize -0 to 0 so zero always formats cleanly and never as "-0.00".
+  const num = Object.is(raw, -0) ? 0 : raw;
+  const parsedDecimals = Number(decimals);
+  const d = Number.isFinite(parsedDecimals)
+    ? Math.min(20, Math.max(0, Math.floor(parsedDecimals)))
+    : 2;
+  const locale = resolveLocale(opts);
+
+  if (Math.abs(num) >= 1e6) return num.toExponential(opts.sciDigits ?? 3);
+  if (Math.abs(num) >= 1000) {
+    return num.toLocaleString(locale, { maximumFractionDigits: opts.largeDecimals ?? 0 });
+  }
+  if (opts.locale || opts.useLocale === true) {
+    return num.toLocaleString(locale, {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+      useGrouping: false,
+    });
+  }
+  return num.toFixed(d);
+}
+
+/**
+ * Format a finite number in scientific notation with the requested significant figures.
+ * @param {number|string|null|undefined} value
+ * @param {number} [sigFigs=3]
+ * @param {string} [fallback='—']
+ * @returns {string}
+ */
+export function formatSci(value, sigFigs = 3, fallback = '—') {
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+    return fallback;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  if (num === 0) return '0';
+
+  const figs = Math.min(21, Math.max(1, Math.floor(Number(sigFigs) || 3)));
+  return num.toExponential(figs - 1);
 }
 
 /**

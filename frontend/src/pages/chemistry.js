@@ -20,15 +20,19 @@
 // is plotly.js-dist@2.33.0 — the same major version npm resolves to; only three
 // actually differs. Neither package is a dependency any more.)
 
-import { showToast, showLoading, hideLoading, retranslate } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, debounce, formatNumber } from '../modules/shared/utils.js';
 // Shared axios client: CSRF header, 30 s timeout, envelope unwrapping and
 // normalised errors — replacing this page's own copy of the same fetch wrapper.
-import { chemistryAPI, describeApiError } from '../modules/shared/api.js';
+import { chemistryAPI, describeApiError, latestOnly, isSuperseded } from '../modules/shared/api.js';
 import {
   createAnimationLoop,
   disposeObject3D,
   resizeRendererToCanvas,
 } from '../modules/shared/three-utils.js';
+
+const getElementLatest = latestOnly((id, config) => chemistryAPI.getElement(id, config));
+const simulateChemLatest = latestOnly((params, config) => chemistryAPI.simulate(params, config));
+const stoichiometryLatest = latestOnly((formula, config) => chemistryAPI.stoichiometry(formula, config));
 
 // =================================================================
 // 1. CONFIGURAÇÕES E ESTADO
@@ -88,7 +92,7 @@ function getElementDisplayColor(symbol, category) {
 function getElementDisplayRadius(atomicRadiusPm) {
   // Map real covalent radius (typically ~30-230 pm) to a scene-friendly
   // visual radius, clamped so very large/small atoms stay legible.
-  if (!atomicRadiusPm) return 0.22;
+  if (atomicRadiusPm == null) return 0.22;
   return Math.min(0.34, Math.max(0.14, 0.10 + (atomicRadiusPm / 230) * 0.24));
 }
 
@@ -187,6 +191,7 @@ const MoleculeBuilder = {
   svg: null,
   draggingChip: null,     // { idx, offsetX, offsetY } while repositioning
   bondDragFromIdx: null,  // atom index while drawing a rubber-band bond line
+  selectedBondFromIdx: null, // tap/click fallback source atom in bond mode
   tempLine: null,
 
   init() {
@@ -206,20 +211,37 @@ const MoleculeBuilder = {
 
   setMode(mode) {
     this.mode = mode;
+    this.selectedBondFromIdx = null;
     document.getElementById('btn-canvas-mode-move')?.classList.toggle('molecule-builder__mode-btn--active', mode === 'move');
     document.getElementById('btn-canvas-mode-bond')?.classList.toggle('molecule-builder__mode-btn--active', mode === 'bond');
   },
 
-  async onDrop(e) {
-    e.preventDefault();
-    const symbol = e.dataTransfer.getData('text/plain');
-    if (!symbol) return;
+  isBuilderOpen() {
+    return Boolean(document.getElementById('periodic-panel')?.classList.contains('periodic-panel--builder'));
+  },
+
+  async addAtomBySymbol(symbol, x2d = null, y2d = null) {
+    if (!symbol || !this.canvas) return;
     const listEntry = DashboardManager.elementsBySymbol[symbol];
     if (!listEntry) return;
 
     const rect = this.canvas.getBoundingClientRect();
-    const x2d = Math.max(22, Math.min(rect.width - 22, e.clientX - rect.left));
-    const y2d = Math.max(22, Math.min(rect.height - 22, e.clientY - rect.top));
+    const width = rect.width || this.canvas.clientWidth || 320;
+    const height = rect.height || this.canvas.clientHeight || 380;
+
+    let posX = x2d;
+    let posY = y2d;
+    if (posX == null || posY == null) {
+      // Spiral placement around center for tap/click/keyboard additions
+      const count = customAtoms.length;
+      const angle = count * 1.15;
+      const radius = Math.min(width, height) * 0.14 + Math.floor(count / 5) * 34;
+      posX = width / 2 + Math.cos(angle) * (count === 0 ? 0 : radius);
+      posY = height / 2 + Math.sin(angle) * (count === 0 ? 0 : radius);
+    }
+
+    const clampedX = Math.max(24, Math.min(width - 24, posX));
+    const clampedY = Math.max(24, Math.min(height - 24, posY));
 
     try {
       // Already unwrapped from the {status, data} envelope by the client.
@@ -231,13 +253,25 @@ const MoleculeBuilder = {
         color: getElementDisplayColor(symbol, listEntry.category),
         radius: getElementDisplayRadius(el.atomic_radius_pm),
         electronegativity: el.electronegativity,
-        x2d, y2d,
+        x2d: clampedX,
+        y2d: clampedY,
       });
       this.renderAll();
     } catch (err) {
       console.error(err);
       showToast('Erro ao buscar propriedades do elemento.', 'error');
     }
+  },
+
+  async onDrop(e) {
+    e.preventDefault();
+    const symbol = e.dataTransfer.getData('text/plain');
+    if (!symbol) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const x2d = e.clientX - rect.left;
+    const y2d = e.clientY - rect.top;
+    await this.addAtomBySymbol(symbol, x2d, y2d);
   },
 
   onChipPointerDown(e, idx) {
@@ -284,7 +318,22 @@ const MoleculeBuilder = {
       this.draggingChip = null;
     } else if (this.bondDragFromIdx !== null) {
       const targetIdx = this.hitTestChip(e.clientX, e.clientY);
-      this.tryCreateBond(this.bondDragFromIdx, targetIdx);
+      if (targetIdx !== null && targetIdx !== this.bondDragFromIdx) {
+        this.tryCreateBond(this.bondDragFromIdx, targetIdx);
+        this.selectedBondFromIdx = null;
+      } else if (targetIdx === this.bondDragFromIdx) {
+        // Tap-to-bond fallback: tap first atom, then tap second atom
+        if (this.selectedBondFromIdx === null) {
+          this.selectedBondFromIdx = targetIdx;
+        } else if (this.selectedBondFromIdx === targetIdx) {
+          this.selectedBondFromIdx = null;
+        } else {
+          this.tryCreateBond(this.selectedBondFromIdx, targetIdx);
+          this.selectedBondFromIdx = null;
+        }
+      } else {
+        this.selectedBondFromIdx = null;
+      }
       if (this.tempLine) { this.tempLine.remove(); this.tempLine = null; }
       this.bondDragFromIdx = null;
     }
@@ -333,6 +382,7 @@ const MoleculeBuilder = {
   clearAll() {
     customAtoms = [];
     customBonds = [];
+    this.selectedBondFromIdx = null;
     this.renderAll();
   },
 
@@ -406,7 +456,7 @@ const MoleculeBuilder = {
     const statusEl = document.getElementById('molecule-equilibrium-status');
     if (!statusEl) return;
     if (customAtoms.length === 0) {
-      statusEl.textContent = 'Nenhum átomo adicionado.';
+      statusEl.textContent = chemT('chem-builder-empty', 'Nenhum átomo adicionado.');
       statusEl.className = 'molecule-builder__status';
       return;
     }
@@ -415,10 +465,11 @@ const MoleculeBuilder = {
       return limit > 0 && bondCountFor(i, customBonds) === limit;
     }).length;
     if (complete === customAtoms.length) {
-      statusEl.textContent = '✅ Todos os átomos com valência completa.';
+      statusEl.textContent = chemT('chem-builder-complete', '✅ Todos os átomos com valência completa.');
       statusEl.className = 'molecule-builder__status molecule-builder__status--ok';
     } else {
-      statusEl.textContent = `ℹ️ ${customAtoms.length - complete} átomo(s) ainda com ligações livres.`;
+      const freeCount = customAtoms.length - complete;
+      statusEl.textContent = chemT('chem-builder-free', 'ℹ️ {n} átomo(s) ainda com ligações livres.').replace('{n}', String(freeCount));
       statusEl.className = 'molecule-builder__status';
     }
   },
@@ -427,7 +478,7 @@ const MoleculeBuilder = {
     const summaryEl = document.getElementById('molecule-builder-summary');
     if (!summaryEl) return;
     if (customBonds.length === 0) {
-      summaryEl.textContent = customAtoms.length ? 'Nenhuma ligação criada ainda.' : '';
+      summaryEl.textContent = customAtoms.length ? chemT('chem-builder-nobonds', 'Nenhuma ligação criada ainda.') : '';
       return;
     }
     const orderNames = { 1: 'simples', 2: 'dupla', 3: 'tríplice' };
@@ -876,15 +927,27 @@ const DashboardManager = {
   elementsCache: [],
   elementsBySymbol: {},
   selectedSymbol: 'Fe',
+  lastExportData: null,
 
   async init() {
     this.bindEvents();
-    
+    window.registerSimulationExport?.(() => this.lastExportData || null);
+
     // Load elements catalog and render Periodic Table
     await this.loadPeriodicTable();
-    
+
     // Select default element (Iron)
     this.selectElement('Fe');
+  },
+
+  updateAnimationButtonLabel() {
+    const btn = document.getElementById('toggle-animation');
+    if (!btn) return;
+    const paused = ThreeAtom.paused;
+    btn.setAttribute('aria-pressed', String(paused));
+    const key = paused ? 'chem-btn-resume' : 'chem-btn-pause';
+    btn.setAttribute('data-i18n', key);
+    btn.textContent = chemT(key, paused ? '▶ Retomar' : '⏸ Pausar');
   },
 
   bindEvents() {
@@ -894,6 +957,15 @@ const DashboardManager = {
         const tab = e.currentTarget.getAttribute('data-tab');
         this.setTab(tab);
       });
+    });
+
+    document.getElementById('toggle-animation')?.addEventListener('click', () => {
+      ThreeAtom.paused = !ThreeAtom.paused;
+      this.updateAnimationButtonLabel();
+    });
+
+    document.getElementById('sim-speed')?.addEventListener('change', (e) => {
+      ThreeAtom.speedMultiplier = parseFloat(e.target.value) || 1;
     });
 
     // Explorer Search
@@ -1012,11 +1084,19 @@ const DashboardManager = {
       if (eSlider) document.getElementById('val-builder-electrons').textContent = eSlider.value;
     };
 
+    const debouncedConstruct = debounce(() => {
+      const Z = parseInt(pSlider?.value || '26', 10);
+      const N = parseInt(nSlider?.value || '30', 10);
+      const E = parseInt(eSlider?.value || '26', 10);
+      this.constructCustomElement(Z, N, E, { auto: true });
+    }, 250);
+
     [pSlider, nSlider, eSlider].forEach(slider => {
       slider?.addEventListener('input', () => {
         updateSliderVals();
         const presetSelect = document.getElementById('builder-preset-select');
         if (presetSelect) presetSelect.value = 'custom';
+        debouncedConstruct();
       });
     });
 
@@ -1025,6 +1105,9 @@ const DashboardManager = {
       if (pSlider && eSlider) {
         eSlider.value = pSlider.value;
         updateSliderVals();
+        const Z = parseInt(pSlider.value || '26', 10);
+        const N = parseInt(nSlider?.value || '30', 10);
+        this.constructCustomElement(Z, N, Z, { auto: true });
       }
     });
 
@@ -1183,17 +1266,18 @@ const DashboardManager = {
         <span style="color:#10b981">${chemT('chem-legend-halogens', '● Halogênios')}</span>
       `;
     } else if (this.currentTab === 'element-builder') {
-      document.getElementById('page-title').innerHTML = '🔬 Construtor de Novo Elemento &amp; Isótopos';
-      document.getElementById('page-desc').innerHTML = 'Crie nuclídeos e novos elementos hipotéticos (Z &gt; 118). Analise estabilidade nuclear e nomenclatura IUPAC sistemática.';
-      document.getElementById('workbench-title').innerHTML = '🌀 Modelo Atômico Quântico de Bohr';
-      document.getElementById('workbench-desc').innerHTML = 'Distribuição eletrônica de Aufbau e núcleo isotópico em tempo real';
+      document.getElementById('page-title').innerHTML = chemT('chem-title-elbuilder', '🔬 Construtor de Novo Elemento &amp; Isótopos');
+      document.getElementById('page-desc').innerHTML = chemT('chem-desc-elbuilder', 'Crie nuclídeos e novos elementos hipotéticos (Z &gt; 118). Analise estabilidade nuclear e nomenclatura IUPAC sistemática.');
+      document.getElementById('workbench-title').innerHTML = chemT('chem-wb-title-elbuilder', '🌀 Modelo Atômico Quântico de Bohr');
+      document.getElementById('workbench-desc').innerHTML = chemT('chem-wb-desc-elbuilder', 'Distribuição eletrônica de Aufbau e núcleo isotópico em tempo real');
 
       document.getElementById('three-legend').innerHTML = `
-        <span style="color:#ef4444">● Próton (Z)</span>
-        <span style="color:#3b82f6">● Nêutron (N)</span>
-        <span style="color:#8b5cf6">● Elétron (e⁻)</span>
+        <span style="color:#ef4444">${chemT('chem-legend-proton-z', '● Próton (Z)')}</span>
+        <span style="color:#3b82f6">${chemT('chem-legend-neutron-n', '● Nêutron (N)')}</span>
+        <span style="color:#8b5cf6">${chemT('chem-legend-electron-e', '● Elétron (e⁻)')}</span>
       `;
     }
+    this.updateAnimationButtonLabel();
   },
 
   async loadPeriodicTable() {
@@ -1233,7 +1317,25 @@ const DashboardManager = {
         <span class="periodic-element-cell__name">${el.name}</span>
       `;
 
-      cell.addEventListener('click', () => this.selectElement(el.symbol));
+      cell.tabIndex = 0;
+      cell.setAttribute('role', 'button');
+      cell.setAttribute('aria-label', `${el.name} (${el.symbol})`);
+
+      const handleActivate = () => {
+        if (MoleculeBuilder.isBuilderOpen()) {
+          MoleculeBuilder.addAtomBySymbol(el.symbol);
+        } else {
+          this.selectElement(el.symbol);
+        }
+      };
+
+      cell.addEventListener('click', handleActivate);
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleActivate();
+        }
+      });
 
       // Draggable everywhere (harmless in Explorer mode — the molecule
       // canvas drop target only exists/renders in the builder layout).
@@ -1281,7 +1383,7 @@ const DashboardManager = {
   async selectElement(symbol) {
     showLoading(`Carregando elemento ${symbol}…`);
     try {
-      const el = await chemistryAPI.getElement(symbol);
+      const el = await getElementLatest(symbol);
 
       this.selectedSymbol = el.symbol;
 
@@ -1300,6 +1402,7 @@ const DashboardManager = {
         window.FloatingPanel?.close('periodic');
       }
     } catch (e) {
+      if (isSuperseded(e)) return;
       console.error(e);
       showToast(`Elemento ${symbol} não encontrado.`, 'error');
     } finally {
@@ -1318,39 +1421,63 @@ const DashboardManager = {
     document.getElementById('prop-name').textContent = el.name;
 
     document.getElementById('kpi-lbl-2').textContent = chemT('chem-kpi-z', 'Número Atômico');
-    document.getElementById('prop-z').textContent = el.atomic_number;
+    document.getElementById('prop-z').textContent = el.atomic_number != null ? formatNumber(el.atomic_number, 0) : '—';
     document.getElementById('kpi-unit-2').textContent = chemT('chem-unit-protons', 'prótons');
 
     document.getElementById('kpi-lbl-3').textContent = chemT('chem-kpi-mass', 'Massa Atômica');
-    document.getElementById('prop-mass').textContent = el.atomic_mass.toFixed(4);
+    document.getElementById('prop-mass').textContent = formatNumber(el.atomic_mass, 4);
     document.getElementById('kpi-unit-3').textContent = chemT('chem-unit-amu', 'u (unidade de massa atômica)');
 
     document.getElementById('table-title').textContent = chemT('chem-tbl-element', '📋 Características do Elemento');
 
-    // Build standard properties rows
+    const densityDisplay = el.density_g_cm3 != null
+      ? `${(Math.abs(el.density_g_cm3) > 0 && Math.abs(el.density_g_cm3) < 0.01) ? el.density_g_cm3.toExponential(3) : formatNumber(el.density_g_cm3, 3)} g/cm³`
+      : 'N/A';
+
+    // Build standard properties rows (null/zero-safe)
     document.getElementById('results-table-body').innerHTML = `
-      <tr><td>${chemT('chem-row-period', 'Período')}</td><td>${el.period}</td></tr>
-      <tr><td>${chemT('chem-row-group', 'Grupo')}</td><td>${el.group || 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-period', 'Período')}</td><td>${el.period != null ? formatNumber(el.period, 0) : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-group', 'Grupo')}</td><td>${el.group != null ? formatNumber(el.group, 0) : 'N/A'}</td></tr>
       <tr><td>${chemT('chem-row-config', 'Conf. Eletrônica')}</td><td style="font-family:var(--font-mono); font-size:0.75rem;">${el.electron_configuration || 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-electroneg', 'Eletronegatividade')}</td><td>${el.electronegativity ? el.electronegativity.toFixed(2) : 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-radius', 'Raio Covalente')}</td><td>${el.atomic_radius_pm ? el.atomic_radius_pm + ' pm' : 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-ionization', 'Energia de Ionização')}</td><td>${el.ionisation_energy_ev ? el.ionisation_energy_ev.toFixed(3) + ' eV' : 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-density', 'Densidade')}</td><td>${el.density_g_cm3 ? el.density_g_cm3.toExponential(3) + ' g/cm³' : 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-melting', 'Ponto de Fusão')}</td><td>${el.melting_point_k ? el.melting_point_k.toFixed(1) + ' K' : 'N/A'}</td></tr>
-      <tr><td>${chemT('chem-row-boiling', 'Ponto de Ebulição')}</td><td>${el.boiling_point_k ? el.boiling_point_k.toFixed(1) + ' K' : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-electroneg', 'Eletronegatividade')}</td><td>${el.electronegativity != null ? formatNumber(el.electronegativity, 2) : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-radius', 'Raio Covalente')}</td><td>${el.atomic_radius_pm != null ? `${formatNumber(el.atomic_radius_pm, 0)} pm` : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-ionization', 'Energia de Ionização')}</td><td>${el.ionisation_energy_ev != null ? `${formatNumber(el.ionisation_energy_ev, 3)} eV` : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-density', 'Densidade')}</td><td>${densityDisplay}</td></tr>
+      <tr><td>${chemT('chem-row-melting', 'Ponto de Fusão')}</td><td>${el.melting_point_k != null ? `${formatNumber(el.melting_point_k, 1)} K` : 'N/A'}</td></tr>
+      <tr><td>${chemT('chem-row-boiling', 'Ponto de Ebulição')}</td><td>${el.boiling_point_k != null ? `${formatNumber(el.boiling_point_k, 1)} K` : 'N/A'}</td></tr>
       <tr class="results-table__highlight"><td>${chemT('chem-row-oxidation', 'Estados de Oxidação')}</td><td>${el.oxidation_states?.length ? el.oxidation_states.join(', ') : 'N/A'}</td></tr>
     `;
+
+    this.lastExportData = {
+      module: 'chemistry-element',
+      inputs: { symbol: el.symbol, atomic_number: el.atomic_number },
+      scalars: {
+        name: el.name,
+        atomic_mass: el.atomic_mass,
+        period: el.period,
+        group: el.group,
+        electronegativity: el.electronegativity,
+        atomic_radius_pm: el.atomic_radius_pm,
+        ionisation_energy_ev: el.ionisation_energy_ev,
+        density_g_cm3: el.density_g_cm3,
+        melting_point_k: el.melting_point_k,
+        boiling_point_k: el.boiling_point_k,
+        electron_configuration: el.electron_configuration,
+      },
+      series: [],
+    };
   },
 
   async runSimulation(mode, formula, rxnId) {
     showLoading('Simulando ligação química e massas…');
     try {
-      const data = await chemistryAPI.simulate({ mode, formula, reaction_id: rxnId });
+      const data = await simulateChemLatest({ mode, formula, reaction_id: rxnId });
 
       this.updateSimulatorUI(data, mode);
       ThreeAtom.buildMolecule(data.atoms || data.product_atoms);
       window.FloatingPanel?.markUpdated('results');
     } catch (e) {
+      if (isSuperseded(e)) return;
       console.error(e);
       showToast(describeApiError(e, 'Erro ao simular ligação química.'), 'error');
     } finally {
@@ -1362,19 +1489,19 @@ const DashboardManager = {
     const resultEl = document.getElementById('stoich-result');
     resultEl.innerHTML = '<span style="color:var(--text-muted)">Calculando…</span>';
     try {
-      const data = await chemistryAPI.stoichiometry(formula);
+      const data = await stoichiometryLatest(formula);
 
       const rows = data.composition.map(c => `
         <tr>
           <td>${c.element} × ${c.count}</td>
-          <td>${c.atomic_mass.toFixed(3)} u</td>
-          <td>${c.mass_percent.toFixed(2)}%</td>
+          <td>${formatNumber(c.atomic_mass, 3)} u</td>
+          <td>${formatNumber(c.mass_percent, 2)}%</td>
         </tr>
       `).join('');
 
       resultEl.innerHTML = `
         <div style="font-weight:700; color:var(--accent-primary); margin-bottom:8px;">
-          M = ${data.molar_mass_g_mol.toFixed(3)} g/mol
+          M = ${formatNumber(data.molar_mass_g_mol, 3)} g/mol
         </div>
         <table class="results-table" aria-label="Composição elementar">
           <thead><tr><th>Elemento</th><th>Massa Atômica</th><th>% Massa</th></tr></thead>
@@ -1384,6 +1511,7 @@ const DashboardManager = {
 
       this.visualizeStoichiometry(data);
     } catch (e) {
+      if (isSuperseded(e)) return;
       console.error(e);
       const msg = e?.errors?.formula?.[0] || e?.message || 'Fórmula inválida.';
       resultEl.innerHTML = `<span style="color:var(--accent-danger)">${msg}</span>`;
@@ -1412,7 +1540,7 @@ const DashboardManager = {
     document.getElementById('workbench-title').textContent = `${chemT('chem-wb-stoich-title', '🧮 Nuvem de Composição:')} ${data.formula}`;
     document.getElementById('workbench-desc').textContent =
       chemT('chem-wb-stoich-desc', 'Elementos na proporção da fórmula — sem topologia de ligação real (posições apenas ilustrativas)');
-    document.getElementById('workbench-status').textContent = `M = ${data.molar_mass_g_mol.toFixed(2)} g/mol`;
+    document.getElementById('workbench-status').textContent = `M = ${formatNumber(data.molar_mass_g_mol, 2)} g/mol`;
     document.getElementById('element-value').textContent = data.formula;
     document.getElementById('number-value').textContent = 'Estq.';
 
@@ -1425,13 +1553,24 @@ const DashboardManager = {
     document.getElementById('kpi-unit-2').textContent = chemT('chem-unit-species', 'espécies');
 
     document.getElementById('kpi-lbl-3').textContent = chemT('chem-kpi-molar', 'Massa Molar');
-    document.getElementById('prop-mass').textContent = data.molar_mass_g_mol.toFixed(3);
+    document.getElementById('prop-mass').textContent = formatNumber(data.molar_mass_g_mol, 3);
     document.getElementById('kpi-unit-3').textContent = 'g/mol (u)';
 
     document.getElementById('table-title').textContent = chemT('chem-tbl-stoich', '📋 Composição Elementar (Estequiometria)');
     document.getElementById('results-table-body').innerHTML = data.composition.map(c => `
-      <tr><td>${c.element} (× ${c.count})</td><td>${(c.atomic_mass * c.count).toFixed(3)} u — ${c.mass_percent.toFixed(2)}%</td></tr>
-    `).join('') + `<tr class="results-table__highlight"><td>${chemT('chem-row-molar-total', 'Massa Molar Total')}</td><td>${data.molar_mass_g_mol.toFixed(4)} g/mol</td></tr>`;
+      <tr><td>${c.element} (× ${c.count})</td><td>${formatNumber(c.atomic_mass * c.count, 3)} u — ${formatNumber(c.mass_percent, 2)}%</td></tr>
+    `).join('') + `<tr class="results-table__highlight"><td>${chemT('chem-row-molar-total', 'Massa Molar Total')}</td><td>${formatNumber(data.molar_mass_g_mol, 4)} g/mol</td></tr>`;
+
+    this.lastExportData = {
+      module: 'chemistry-stoichiometry',
+      inputs: { formula: data.formula },
+      scalars: {
+        formula: data.formula,
+        molar_mass_g_mol: data.molar_mass_g_mol,
+        distinct_elements: data.composition?.length || 0,
+      },
+      series: data.composition || [],
+    };
 
     window.FloatingPanel?.markUpdated('results');
   },
@@ -1452,7 +1591,7 @@ const DashboardManager = {
       document.getElementById('kpi-unit-2').textContent = chemT('chem-unit-interaction', 'interação atômica');
 
       document.getElementById('kpi-lbl-3').textContent = chemT('chem-kpi-molmass', 'Massa Molecular');
-      document.getElementById('prop-mass').textContent = data.mass.toFixed(3);
+      document.getElementById('prop-mass').textContent = formatNumber(data.mass, 3);
       document.getElementById('kpi-unit-3').textContent = 'g/mol (u)';
 
       document.getElementById('table-title').textContent = chemT('chem-tbl-bond', '📋 Relatório de Ligação Química');
@@ -1460,12 +1599,27 @@ const DashboardManager = {
       document.getElementById('results-table-body').innerHTML = `
         <tr><td>${chemT('chem-row-compound', 'Nome do Composto')}</td><td>${data.name}</td></tr>
         <tr><td>${chemT('chem-row-formula', 'Fórmula Estequiométrica')}</td><td><strong>${data.formula}</strong></td></tr>
-        <tr><td>${chemT('chem-row-avgmass', 'Massa Molar Média')}</td><td>${data.mass.toFixed(4)} u</td></tr>
+        <tr><td>${chemT('chem-row-avgmass', 'Massa Molar Média')}</td><td>${formatNumber(data.mass, 4)} u</td></tr>
         <tr><td>${chemT('chem-row-bondtype-strong', 'Tipo de Ligação Forte')}</td><td style="color:var(--accent-primary); font-weight:600;">${data.bond_type}</td></tr>
         <tr><td>${chemT('chem-row-strong', 'Ligações Fortes (Intra)')}</td><td>${data.strong_bonds}</td></tr>
         <tr><td>${chemT('chem-row-weak', 'Ligações Fracas (Inter)')}</td><td>${data.weak_bonds}</td></tr>
         <tr class="results-table__highlight"><td>${chemT('chem-row-nox', 'Eletrovalência (Nox)')}</td><td>${data.electrovalency}</td></tr>
       `;
+
+      this.lastExportData = {
+        module: 'chemistry-bond',
+        inputs: { mode, formula: data.formula },
+        scalars: {
+          name: data.name,
+          formula: data.formula,
+          mass: data.mass,
+          bond_type: data.bond_type,
+          strong_bonds: data.strong_bonds,
+          weak_bonds: data.weak_bonds,
+          electrovalency: data.electrovalency,
+        },
+        series: data.atoms || [],
+      };
 
     } else if (mode === 'reaction') {
       document.getElementById('element-value').textContent = data.title;
@@ -1482,7 +1636,7 @@ const DashboardManager = {
       document.getElementById('kpi-unit-2').textContent = data.byproduct_name;
 
       document.getElementById('kpi-lbl-3').textContent = chemT('chem-kpi-prodmass', 'Massa do Produto Principal');
-      document.getElementById('prop-mass').textContent = data.product_mass.toFixed(3);
+      document.getElementById('prop-mass').textContent = formatNumber(data.product_mass, 3);
       document.getElementById('kpi-unit-3').textContent = 'g/mol (u)';
 
       document.getElementById('table-title').textContent = chemT('chem-tbl-reaction', '📋 Relatório de Reação Estequiométrica');
@@ -1490,12 +1644,29 @@ const DashboardManager = {
       document.getElementById('results-table-body').innerHTML = `
         <tr><td>${chemT('chem-row-equation', 'Equação Balanceada')}</td><td><code style="color:var(--accent-info);">${data.equation}</code></td></tr>
         <tr><td>${chemT('chem-row-reactants', 'Reagentes Alimentados')}</td><td>${data.reactants}</td></tr>
-        <tr><td>${chemT('chem-row-product', 'Produto Principal')}</td><td><strong>${data.product_name}</strong> (${data.product_mass.toFixed(3)} u)</td></tr>
-        <tr><td>${chemT('chem-row-byproduct', 'Subproduto Obtido')}</td><td><strong>${data.byproduct_name}</strong> (${data.byproduct_mass.toFixed(3)} u)</td></tr>
+        <tr><td>${chemT('chem-row-product', 'Produto Principal')}</td><td><strong>${data.product_name}</strong> (${formatNumber(data.product_mass, 3)} u)</td></tr>
+        <tr><td>${chemT('chem-row-byproduct', 'Subproduto Obtido')}</td><td><strong>${data.byproduct_name}</strong> (${formatNumber(data.byproduct_mass, 3)} u)</td></tr>
         <tr><td>${chemT('chem-row-prod-bonds', 'Ligações no Produto')}</td><td>${data.product_strong}</td></tr>
         <tr><td>${chemT('chem-row-byprod-bonds', 'Ligações no Subproduto')}</td><td>${data.byproduct_strong}</td></tr>
         <tr><td>${chemT('chem-row-nox', 'Eletrovalência (Nox)')}</td><td>${data.product_electrovalency}</td></tr>
       `;
+
+      this.lastExportData = {
+        module: 'chemistry-reaction',
+        inputs: { mode, reaction_id: document.getElementById('reaction-select')?.value || '' },
+        scalars: {
+          title: data.title,
+          equation: data.equation,
+          reactants: data.reactants,
+          product_formula: data.product_formula,
+          product_name: data.product_name,
+          product_mass: data.product_mass,
+          byproduct_formula: data.byproduct_formula,
+          byproduct_name: data.byproduct_name,
+          byproduct_mass: data.byproduct_mass,
+        },
+        series: data.product_atoms || [],
+      };
     }
   },
 
@@ -1598,7 +1769,7 @@ const DashboardManager = {
     document.getElementById('kpi-unit-2').textContent = analysis ? `Ângulo: ${analysis.idealAngle}` : 'indefinida';
 
     document.getElementById('kpi-lbl-3').textContent = chemT('chem-kpi-molar', 'Massa Molar');
-    document.getElementById('prop-mass').textContent = totalMass.toFixed(3);
+    document.getElementById('prop-mass').textContent = formatNumber(totalMass, 3);
     document.getElementById('kpi-unit-3').textContent = 'g/mol (u)';
 
     document.getElementById('table-title').textContent = chemT('chem-tbl-custom', '📋 Relatório de Síntese & Nomenclatura');
@@ -1608,11 +1779,11 @@ const DashboardManager = {
       <tr><td>Nomenclatura IUPAC</td><td style="color:var(--accent-primary); font-weight:600;">${iupacName}</td></tr>
       <tr><td>${chemT('chem-row-hill', 'Fórmula Molecular (Hill)')}</td><td><strong>${formula}</strong></td></tr>
       <tr><td>Fórmula Mínima (Empírica)</td><td>${empirical}</td></tr>
-      <tr><td>${chemT('chem-row-calcmass', 'Massa Molar Calculada')}</td><td>${totalMass.toFixed(4)} u</td></tr>
+      <tr><td>${chemT('chem-row-calcmass', 'Massa Molar Calculada')}</td><td>${formatNumber(totalMass, 4)} u</td></tr>
       <tr><td>${chemT('chem-row-bondcomp', 'Tipos de Ligação')}</td><td>${bondTypesText}</td></tr>
       <tr><td>Geometria VSEPR (Átomo Central: ${analysis?.centralAtom || '—'})</td><td><strong>${analysis?.geometry || '—'}</strong> (${analysis?.idealAngle || '—'}) [${analysis?.vseprCode || '—'}]</td></tr>
       <tr><td>${chemT('chem-row-connections', 'Conexões Registradas')}</td><td>${bondsDescription}</td></tr>
-      <tr class="results-table__highlight"><td>${chemT('chem-row-pauling', 'Eletronegatividades (Pauling)')}</td><td>${customAtoms.map((a, i) => `${a.element}#${i} (EN=${a.electronegativity != null ? a.electronegativity.toFixed(2) : '—'})`).join(', ')}</td></tr>
+      <tr class="results-table__highlight"><td>${chemT('chem-row-pauling', 'Eletronegatividades (Pauling)')}</td><td>${customAtoms.map((a, i) => `${a.element}#${i} (EN=${a.electronegativity != null ? formatNumber(a.electronegativity, 2) : '—'})`).join(', ')}</td></tr>
       ${warningHtml}
     `;
 
@@ -1634,8 +1805,8 @@ const DashboardManager = {
                 ${analysis.bondAnalysis.map(b => `
                   <tr>
                     <td>${b.atom1}#${b.idx1} — ${b.atom2}#${b.idx2}</td>
-                    <td>${b.deltaEN != null ? b.deltaEN.toFixed(2) : 'N/A'}</td>
-                    <td>${b.ionicPercent != null ? b.ionicPercent.toFixed(1) + '%' : 'N/A'}</td>
+                    <td>${b.deltaEN != null ? formatNumber(b.deltaEN, 2) : 'N/A'}</td>
+                    <td>${b.ionicPercent != null ? `${formatNumber(b.ionicPercent, 1)}%` : 'N/A'}</td>
                     <td><span class="regime-tag" style="font-size:0.6rem;">${b.classification}</span></td>
                   </tr>
                 `).join('')}
@@ -1660,11 +1831,27 @@ const DashboardManager = {
       extraContent.innerHTML = bondDetailsHtml + obsHtml;
     }
 
+    this.lastExportData = {
+      module: 'chemistry-custom-molecule',
+      inputs: { atoms: customAtoms.map(a => a.element), bonds: customBonds },
+      scalars: {
+        formula,
+        empirical_formula: empirical,
+        name: compName,
+        iupac: iupacName,
+        total_mass: totalMass,
+        geometry: analysis?.geometry || '',
+        ideal_angle: analysis?.idealAngle || '',
+        vsepr_code: analysis?.vseprCode || '',
+      },
+      series: analysis?.bondAnalysis || [],
+    };
+
     showToast('Simulação molecular e análise IUPAC concluídas!', 'success');
   },
 
-  constructCustomElement(Z, N, E) {
-    showLoading(`Sintetizando átomo Z=${Z}, N=${N}, E=${E}…`);
+  constructCustomElement(Z, N, E, { auto = false } = {}) {
+    if (!auto) showLoading(`Sintetizando átomo Z=${Z}, N=${N}, E=${E}…`);
     try {
       const A = Z + N;
       const systematic = ElementBuilderEngine.getSystematicIupac(Z);
@@ -1719,15 +1906,33 @@ const DashboardManager = {
         `;
       }
 
+      this.lastExportData = {
+        module: 'chemistry-element-builder',
+        inputs: { Z, N, E },
+        scalars: {
+          A,
+          symbol: displaySymbol,
+          name: displayName,
+          systematic_iupac: systematic.name,
+          nz_ratio: nuc.nzRatio,
+          net_charge: nuc.netCharge,
+          stability: nuc.stabilityClass,
+          decay_mode: nuc.decayMode,
+          half_life: nuc.halfLife,
+          electron_configuration: aufbau.full,
+        },
+        series: [],
+      };
+
       // Render 3D Bohr Atom
       ThreeAtom.buildAtom(Z, aufbau.full, E, N);
       window.FloatingPanel?.markUpdated('results');
-      showToast(`Átomo ${displayName} construído com sucesso!`, 'success');
+      if (!auto) showToast(`Átomo ${displayName} construído com sucesso!`, 'success');
     } catch (e) {
       console.error(e);
-      showToast('Erro ao sintetizar o elemento.', 'error');
+      if (!auto) showToast('Erro ao sintetizar o elemento.', 'error');
     } finally {
-      hideLoading();
+      if (!auto) hideLoading();
     }
   },
 
@@ -1771,12 +1976,27 @@ const ThreeAtom = {
   currentMode: 'atom', // 'atom' or 'molecule'
   loop: null,
   camSliders: null, // cached in init(); renderFrame() syncs these every frame
+  clock: null,
+  paused: false,
+  speedMultiplier: 1,
+  simTime: 0,
+  _scratch: null,
 
   init() {
     const canvas = document.getElementById('three-canvas');
     if (!canvas || typeof THREE === 'undefined') return;
 
     this.targetLookAt = new THREE.Vector3(0, 0, 0);
+    this.clock = new THREE.Clock();
+    this._scratch = {
+      axisX: new THREE.Vector3(1, 0, 0),
+      axisY: new THREE.Vector3(0, 1, 0),
+      axisZ: new THREE.Vector3(0, 0, 1),
+      pos: new THREE.Vector3(),
+      start: new THREE.Vector3(),
+      end: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+    };
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x050b18);
@@ -1897,7 +2117,7 @@ const ThreeAtom = {
       if (atom) {
         const el = DashboardManager.elementsBySymbol?.[atom.element];
         const html = `<strong>${el?.name || atom.element}</strong> (${atom.element})<br>`
-          + (el ? `Z = ${el.number} &middot; ${el.mass?.toFixed(2)} u` : '');
+          + (el ? `Z = ${el.number} &middot; ${el.mass != null ? formatNumber(el.mass, 2) : '—'} u` : '');
         window.ThreeTooltip?.show(html, e.clientX, e.clientY);
         return;
       }
@@ -2195,8 +2415,14 @@ const ThreeAtom = {
   renderFrame() {
     if (!this.renderer) return;
 
+    this.onResize();
+
+    const rawDelta = this.clock ? Math.min(this.clock.getDelta(), 0.1) : 0.016;
+    const dt = this.paused ? 0 : rawDelta * this.speedMultiplier;
+    this.simTime += dt;
+
     if (this.autoOrbit) {
-      const time = Date.now() * 0.0004;
+      const time = this.simTime * 0.4;
       const radius = 6.0;
       this.camera.position.x = radius * Math.cos(time);
       this.camera.position.z = radius * Math.sin(time);
@@ -2218,36 +2444,43 @@ const ThreeAtom = {
       }
     }
 
+    const scratch = this._scratch;
+
     // Animation specific to mode
     if (this.currentMode === 'atom') {
-      const time = Date.now() * 0.001;
+      const time = this.simTime;
 
-      if (this.nucleus) {
-        this.nucleus.rotation.y += 0.005;
-        this.nucleus.rotation.x += 0.002;
+      if (this.nucleus && !this.paused) {
+        this.nucleus.rotation.y += 0.3 * dt;
+        this.nucleus.rotation.x += 0.12 * dt;
       }
 
-      this.shells.forEach(shell => {
-        shell.forEach(e => {
-          const currentAngle = e.angle + e.speed * time;
-          const localX = e.radius * Math.cos(currentAngle);
-          const localZ = e.radius * Math.sin(currentAngle);
-          
-          const pos = new THREE.Vector3(localX, 0, localZ);
-          pos.applyAxisAngle(new THREE.Vector3(1, 0, 0), e.tiltX);
-          pos.applyAxisAngle(new THREE.Vector3(0, 1, 0), e.tiltY);
-          pos.applyAxisAngle(new THREE.Vector3(0, 0, 1), e.tiltZ);
-          
-          e.mesh.position.copy(pos);
+      if (scratch) {
+        const { axisX, axisY, axisZ, pos } = scratch;
+        this.shells.forEach(shell => {
+          shell.forEach(e => {
+            const currentAngle = e.angle + e.speed * time;
+            const localX = e.radius * Math.cos(currentAngle);
+            const localZ = e.radius * Math.sin(currentAngle);
+
+            pos.set(localX, 0, localZ);
+            pos.applyAxisAngle(axisX, e.tiltX);
+            pos.applyAxisAngle(axisY, e.tiltY);
+            pos.applyAxisAngle(axisZ, e.tiltZ);
+
+            e.mesh.position.copy(pos);
+          });
         });
-      });
+      }
     } else if (this.currentMode === 'molecule' && this.moleculeGroup) {
       // Rotate the molecule slowly in space
-      this.moleculeGroup.rotation.y += 0.006;
-      this.moleculeGroup.rotation.x += 0.002;
+      if (!this.paused) {
+        this.moleculeGroup.rotation.y += 0.36 * dt;
+        this.moleculeGroup.rotation.x += 0.12 * dt;
+      }
 
       // Micro-thermal vibrations
-      const t = Date.now() * 0.015;
+      const t = this.simTime * 15;
       if (this.moleculeAtoms) {
         this.moleculeAtoms.forEach(atom => {
           const amp = 0.02;
@@ -2258,28 +2491,30 @@ const ThreeAtom = {
         });
       }
 
-      // Update connection cylinders
-      if (this.moleculeBonds) {
+      // Update connection cylinders using pre-allocated scratch vectors
+      if (this.moleculeBonds && scratch) {
+        const { axisY, start, end, dir } = scratch;
         this.moleculeBonds.forEach(bond => {
           const p1 = bond.atom1.mesh.position;
           const p2 = bond.atom2.mesh.position;
 
-          const start = p1.clone();
-          const end = p2.clone();
+          start.copy(p1);
+          end.copy(p2);
           if (bond.offsetVec) {
             start.add(bond.offsetVec);
             end.add(bond.offsetVec);
           }
 
-          const direction = new THREE.Vector3().subVectors(end, start);
-          const length = direction.length();
+          dir.subVectors(end, start);
+          const length = dir.length();
 
           bond.mesh.position.copy(start);
-          // Same quaternion-based alignment as the initial drawStick() build
-          // (geometry's long axis is local +Y), and scale along Y to match.
-          bond.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+          if (length > 1e-6) {
+            dir.divideScalar(length);
+            bond.mesh.quaternion.setFromUnitVectors(axisY, dir);
+          }
 
-          const scaleY = length / bond.initialLength;
+          const scaleY = bond.initialLength > 1e-6 ? length / bond.initialLength : 1;
           bond.mesh.scale.set(1, scaleY, 1);
         });
       }

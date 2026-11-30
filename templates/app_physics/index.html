@@ -63,23 +63,35 @@
           </div>
           <div class="card__subtitle" id="workbench-desc" data-i18n="physics-proj-wb-sub">3D animated projectile simulation (Three.js)</div>
         </div>
-        <button class="btn btn--outline" id="toggle-animation" aria-pressed="false" style="padding:6px 12px; font-size:0.75rem; cursor: pointer;" data-i18n="physics-btn-pause">⏸ Pausar</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <label class="sim-speed-control">
+            <span aria-hidden="true">⏩</span>
+            <select class="sim-speed-select" id="sim-speed" aria-label="Animation speed">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="4">4x</option>
+            </select>
+          </label>
+          <button class="btn btn--outline" id="toggle-animation" aria-pressed="false" style="padding:6px 12px; font-size:0.75rem; cursor: pointer;" data-i18n="physics-btn-pause">⏸ Pausar</button>
+        </div>
       </div>
 
       <div class="sim-canvas-wrap sim-canvas-wrap--stacked">
         <!-- Projectile 3D Canvas -->
-        <canvas id="three-canvas-projectile" aria-label="3D animated projectile flight simulation"
-                style="width: 100%; height: 100%; display: block; border-radius:8px; background:#050b18; position: absolute; top:0; left:0;">
+        <canvas id="three-canvas-projectile" class="sim-canvas-stage" aria-label="3D animated projectile flight simulation"
+                style="display: block; background:#050b18;">
         </canvas>
 
         <!-- Magnetism 3D Canvas -->
-        <canvas id="three-canvas-magnetism" aria-label="Visualização Eletromagnética 3D"
-                style="width: 100%; height: 100%; display: none; border-radius:8px; background:#050b18; position: absolute; top:0; left:0;">
+        <canvas id="three-canvas-magnetism" class="sim-canvas-stage" aria-label="Visualização Eletromagnética 3D"
+                style="display: none; background:#050b18;">
         </canvas>
 
         <!-- Magnetism DC Motor 2D Canvas -->
-        <canvas id="motor-canvas" aria-label="Animação do Motor"
-                style="width: 100%; height: 100%; display: none; border-radius:8px; background:#050b18; position: absolute; top:0; left:0;">
+        <canvas id="motor-canvas" class="sim-canvas-stage" aria-label="Animação do Motor"
+                style="display: none; background:#050b18;">
         </canvas>
       </div>
 
@@ -844,7 +856,7 @@
 <style>
   .physics-dashboard { max-width: 1650px; margin: 0 auto; }
   .sim-fullscreen { display: flex; flex-direction: column; gap: 24px; width: 100%; }
-  .sim-canvas-wrap {
+  body:not(.focus-mode) .sim-canvas-wrap--stacked {
     height: 78vh;
     min-height: 480px;
   }

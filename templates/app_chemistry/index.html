@@ -52,6 +52,15 @@
           </div>
           <div class="card__subtitle" id="workbench-desc">Concentric electron shell orbits (Three.js)</div>
         </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <select id="sim-speed" class="sim-speed-select" data-i18n-title="chem-sim-speed" aria-label="Velocidade da simulação">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+          </select>
+          <button type="button" class="btn btn--outline" id="toggle-animation" aria-pressed="false" style="padding:6px 12px; font-size:0.75rem; cursor:pointer;" data-i18n="chem-btn-pause">⏸ Pausar</button>
+        </div>
       </div>
 
       <div class="sim-canvas-wrap">
@@ -227,14 +236,14 @@
         <div class="card" style="margin-bottom:16px;">
           <div class="card__header">
             <div>
-              <div class="card__title">🔬 Construtor de Elemento &amp; Isótopo</div>
-              <div class="card__subtitle">Configure prótons, nêutrons e elétrons livres</div>
+              <div class="card__title" data-i18n="chem-eb-title">🔬 Construtor de Elemento &amp; Isótopo</div>
+              <div class="card__subtitle" data-i18n="chem-eb-sub">Configure prótons, nêutrons e elétrons livres</div>
             </div>
           </div>
 
           <!-- Presets for interesting elements & isotopes -->
           <div class="form-group" style="margin-bottom:12px;">
-            <label class="form-label" for="builder-preset-select">Modelos &amp; Isótopos Clássicos</label>
+            <label class="form-label" for="builder-preset-select" data-i18n="chem-eb-lbl-presets">Modelos &amp; Isótopos Clássicos</label>
             <select class="form-input" id="builder-preset-select" style="font-size:0.75rem;">
               <option value="custom">-- Personalizado --</option>
               <option value="H-1">Hidrogênio-1 (Prótio, Z=1, N=0)</option>
@@ -255,7 +264,7 @@
           <!-- Proton Slider (Z) -->
           <div class="form-group" style="margin-bottom:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label" style="color:#ef4444; font-weight:600;">🔴 Prótons (Z)</label>
+              <label class="form-label" for="slider-builder-protons" style="color:#ef4444; font-weight:600;" data-i18n="chem-eb-lbl-protons">🔴 Prótons (Z)</label>
               <span id="val-builder-protons" style="font-family:var(--font-mono); font-weight:bold; color:#ef4444;">26</span>
             </div>
             <input type="range" id="slider-builder-protons" min="1" max="130" step="1" value="26" style="width:100%; accent-color:#ef4444;">
@@ -264,7 +273,7 @@
           <!-- Neutron Slider (N) -->
           <div class="form-group" style="margin-bottom:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label" style="color:#3b82f6; font-weight:600;">🔵 Nêutrons (N)</label>
+              <label class="form-label" for="slider-builder-neutrons" style="color:#3b82f6; font-weight:600;" data-i18n="chem-eb-lbl-neutrons">🔵 Nêutrons (N)</label>
               <span id="val-builder-neutrons" style="font-family:var(--font-mono); font-weight:bold; color:#3b82f6;">30</span>
             </div>
             <input type="range" id="slider-builder-neutrons" min="0" max="210" step="1" value="30" style="width:100%; accent-color:#3b82f6;">
@@ -273,15 +282,15 @@
           <!-- Electron Slider (E) -->
           <div class="form-group" style="margin-bottom:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label" style="color:#a855f7; font-weight:600;">🟣 Elétrons (e⁻)</label>
+              <label class="form-label" for="slider-builder-electrons" style="color:#a855f7; font-weight:600;" data-i18n="chem-eb-lbl-electrons">🟣 Elétrons (e⁻)</label>
               <span id="val-builder-electrons" style="font-family:var(--font-mono); font-weight:bold; color:#a855f7;">26</span>
             </div>
             <input type="range" id="slider-builder-electrons" min="0" max="130" step="1" value="26" style="width:100%; accent-color:#a855f7;">
           </div>
 
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn btn--outline" id="btn-builder-neutral" style="flex:1; padding:6px; font-size:0.72rem;">Neutralizar (e⁻=Z)</button>
-            <button type="button" class="btn btn--primary" id="btn-builder-construct" style="flex:1; padding:6px; font-size:0.72rem; background:linear-gradient(135deg, #8b5cf6, #3b82f6);">⚛️ Sintetizar Átomo</button>
+            <button type="button" class="btn btn--outline" id="btn-builder-neutral" style="flex:1; padding:6px; font-size:0.72rem;" data-i18n="chem-eb-btn-neutral">Neutralizar (e⁻=Z)</button>
+            <button type="button" class="btn btn--primary" id="btn-builder-construct" style="flex:1; padding:6px; font-size:0.72rem; background:linear-gradient(135deg, #8b5cf6, #3b82f6);" data-i18n="chem-eb-btn-construct">⚛️ Sintetizar Átomo</button>
           </div>
         </div>
 
@@ -289,8 +298,8 @@
         <div class="card">
           <div class="card__header">
             <div>
-              <div class="card__title">📐 Princípios Físicos Nucleares</div>
-              <div class="card__subtitle">Força nuclear forte e limites de estabilidade</div>
+              <div class="card__title" data-i18n="chem-eb-phys-title">📐 Princípios Físicos Nucleares</div>
+              <div class="card__subtitle" data-i18n="chem-eb-phys-sub">Força nuclear forte e limites de estabilidade</div>
             </div>
           </div>
           <div style="font-size:0.75rem; color:var(--text-secondary); line-height:1.5;">
@@ -795,7 +804,7 @@
       "chem-opt-bond1": "Simples",
       "chem-opt-bond2": "Dupla",
       "chem-opt-bond3": "Tríplice",
-      "chem-canvas-hint": "Arraste um elemento da tabela até aqui para adicionar um átomo",
+      "chem-canvas-hint": "Arraste ou toque em um elemento da tabela para adicionar um átomo",
       "chem-btn-clear": "Limpar Tudo",
       "chem-btn-simulate": "Simular Átomos",
       "chem-panel-periodic": "🧪 Tabela Periódica dos Elementos Químicos",
@@ -857,7 +866,32 @@
       "chem-row-connections": "Conexões Registradas (Intra)",
       "chem-row-intermol": "Interações Intermoleculares",
       "chem-val-london": "Forças de London / Dipolo permanente (estimado)",
-      "chem-row-pauling": "Eletrovalência (Escala Pauling)"
+      "chem-row-pauling": "Eletrovalência (Escala Pauling)",
+      "chem-tab-elbuilder": "Construtor de Novo Elemento & Isótopos",
+      "chem-btn-pause": "⏸ Pausar",
+      "chem-btn-resume": "▶ Retomar",
+      "chem-sim-speed": "Velocidade da simulação",
+      "chem-title-elbuilder": "🔬 Construtor de Novo Elemento & Isótopos",
+      "chem-desc-elbuilder": "Crie nuclídeos e novos elementos hipotéticos (Z > 118). Analise estabilidade nuclear e nomenclatura IUPAC sistemática.",
+      "chem-wb-title-elbuilder": "🌀 Modelo Atômico Quântico de Bohr",
+      "chem-wb-desc-elbuilder": "Distribuição eletrônica de Aufbau e núcleo isotópico em tempo real",
+      "chem-legend-proton-z": "● Próton (Z)",
+      "chem-legend-neutron-n": "● Nêutron (N)",
+      "chem-legend-electron-e": "● Elétron (e⁻)",
+      "chem-eb-title": "🔬 Construtor de Elemento & Isótopo",
+      "chem-eb-sub": "Configure prótons, nêutrons e elétrons livres",
+      "chem-eb-lbl-presets": "Modelos & Isótopos Clássicos",
+      "chem-eb-lbl-protons": "🔴 Prótons (Z)",
+      "chem-eb-lbl-neutrons": "🔵 Nêutrons (N)",
+      "chem-eb-lbl-electrons": "🟣 Elétrons (e⁻)",
+      "chem-eb-btn-neutral": "Neutralizar (e⁻=Z)",
+      "chem-eb-btn-construct": "⚛️ Sintetizar Átomo",
+      "chem-eb-phys-title": "📐 Princípios Físicos Nucleares",
+      "chem-eb-phys-sub": "Força nuclear forte e limites de estabilidade",
+      "chem-builder-empty": "Nenhum átomo adicionado.",
+      "chem-builder-complete": "✅ Todos os átomos com valência completa.",
+      "chem-builder-free": "ℹ️ {n} átomo(s) ainda com ligações livres.",
+      "chem-builder-nobonds": "Nenhuma ligação criada ainda."
     });
 
     Object.assign(window.TRANSLATIONS.en, {
@@ -931,7 +965,7 @@
       "chem-opt-bond1": "Single",
       "chem-opt-bond2": "Double",
       "chem-opt-bond3": "Triple",
-      "chem-canvas-hint": "Drag an element from the table here to add an atom",
+      "chem-canvas-hint": "Drag or tap/click an element from the table to add an atom",
       "chem-btn-clear": "Clear All",
       "chem-btn-simulate": "Simulate Atoms",
       "chem-panel-periodic": "🧪 Periodic Table of the Elements",
@@ -993,7 +1027,32 @@
       "chem-row-connections": "Registered Connections (Intra)",
       "chem-row-intermol": "Intermolecular Interactions",
       "chem-val-london": "London forces / Permanent dipole (estimated)",
-      "chem-row-pauling": "Electrovalency (Pauling Scale)"
+      "chem-row-pauling": "Electrovalency (Pauling Scale)",
+      "chem-tab-elbuilder": "Element & Isotope Builder",
+      "chem-btn-pause": "⏸ Pause",
+      "chem-btn-resume": "▶ Resume",
+      "chem-sim-speed": "Simulation speed",
+      "chem-title-elbuilder": "🔬 Element & Isotope Builder",
+      "chem-desc-elbuilder": "Create nuclides and hypothetical superheavy elements (Z > 118). Analyze nuclear stability and systematic IUPAC naming.",
+      "chem-wb-title-elbuilder": "🌀 Quantum Bohr Atom Model",
+      "chem-wb-desc-elbuilder": "Real-time Aufbau electron configuration and isotopic nucleus",
+      "chem-legend-proton-z": "● Proton (Z)",
+      "chem-legend-neutron-n": "● Neutron (N)",
+      "chem-legend-electron-e": "● Electron (e⁻)",
+      "chem-eb-title": "🔬 Element & Isotope Builder",
+      "chem-eb-sub": "Configure protons, neutrons and free electrons",
+      "chem-eb-lbl-presets": "Classic Models & Isotopes",
+      "chem-eb-lbl-protons": "🔴 Protons (Z)",
+      "chem-eb-lbl-neutrons": "🔵 Neutrons (N)",
+      "chem-eb-lbl-electrons": "🟣 Electrons (e⁻)",
+      "chem-eb-btn-neutral": "Neutralize (e⁻=Z)",
+      "chem-eb-btn-construct": "⚛️ Synthesize Atom",
+      "chem-eb-phys-title": "📐 Nuclear Physics Principles",
+      "chem-eb-phys-sub": "Strong nuclear force and stability limits",
+      "chem-builder-empty": "No atoms added.",
+      "chem-builder-complete": "✅ All atoms have satisfied valence.",
+      "chem-builder-free": "ℹ️ {n} atom(s) still have open valence.",
+      "chem-builder-nobonds": "No bonds created yet."
     });
 
     Object.assign(window.TRANSLATIONS.ja, {
@@ -1067,7 +1126,7 @@
       "chem-opt-bond1": "１本の手",
       "chem-opt-bond2": "２本の手",
       "chem-opt-bond3": "３本の手",
-      "chem-canvas-hint": "周期表からげんそをここへドラッグしてね",
+      "chem-canvas-hint": "周期表からげんそをドラッグするかタップして追加してね",
       "chem-btn-clear": "ぜんぶけす",
       "chem-btn-simulate": "シミュレーション！",
       "chem-panel-periodic": "🧪 げんその周期表",
@@ -1129,7 +1188,32 @@
       "chem-row-connections": "つないだところ",
       "chem-row-intermol": "分子どうしの力",
       "chem-val-london": "ロンドン力 / そっと引きあう力（すいてい）",
-      "chem-row-pauling": "電子をひっぱる力くらべ (ポーリング)"
+      "chem-row-pauling": "電子をひっぱる力くらべ (ポーリング)",
+      "chem-tab-elbuilder": "あたらしい原子・同位体をつくる",
+      "chem-btn-pause": "⏸ とめる",
+      "chem-btn-resume": "▶ うごかす",
+      "chem-sim-speed": "うごくはやさ",
+      "chem-title-elbuilder": "🔬 あたらしい原子・同位体ビルダー",
+      "chem-desc-elbuilder": "陽子・中性子・電子のかずを自由に変えて、118番より重い夢の元素（Z > 118）や同位体をつくってみよう！",
+      "chem-wb-title-elbuilder": "🌀 量子ボーア原子モデル",
+      "chem-wb-desc-elbuilder": "リアルタイムの電子配置と原子核の安定性シミュレーション",
+      "chem-legend-proton-z": "● 陽子 (Z)",
+      "chem-legend-neutron-n": "● 中性子 (N)",
+      "chem-legend-electron-e": "● 電子 (e⁻)",
+      "chem-eb-title": "🔬 原子・同位体ビルダー",
+      "chem-eb-sub": "陽子・中性子・電子の数をうごかしてみよう",
+      "chem-eb-lbl-presets": "ゆうめいな原子と同位体",
+      "chem-eb-lbl-protons": "🔴 陽子 (Z)",
+      "chem-eb-lbl-neutrons": "🔵 中性子 (N)",
+      "chem-eb-lbl-electrons": "🟣 電子 (e⁻)",
+      "chem-eb-btn-neutral": "電気をゼロにする (e⁻=Z)",
+      "chem-eb-btn-construct": "⚛️ 原子をつくる！",
+      "chem-eb-phys-title": "📐 原子核のふしぎルール",
+      "chem-eb-phys-sub": "強い力と安定のしま（魔法数）",
+      "chem-builder-empty": "まだ原子がついかされていません。",
+      "chem-builder-complete": "✅ すべての原子の手がつながりました！",
+      "chem-builder-free": "ℹ️ あと {n} この原子にまだつながる手があります。",
+      "chem-builder-nobonds": "まだつながりはありません。"
     });
 
     // Auto-apply current language

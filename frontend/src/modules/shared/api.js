@@ -75,23 +75,23 @@ export const materialsAPI = {
 
 /** Chemistry — Elements, Bonding/Reactions, Stoichiometry */
 export const chemistryAPI = {
-  async getElements() {
-    return apiClient.get('/chemistry/elements/');
+  async getElements(config = {}) {
+    return apiClient.get('/chemistry/elements/', config);
   },
-  async getElement(identifier) {
-    return apiClient.get(`/chemistry/element/${identifier}/`);
+  async getElement(identifier, config = {}) {
+    return apiClient.get(`/chemistry/element/${identifier}/`, config);
   },
-  async simulate(params) {
-    return apiClient.post('/chemistry/simulate/', params);
+  async simulate(params, config = {}) {
+    return apiClient.post('/chemistry/simulate/', params, config);
   },
-  async stoichiometry(formula) {
-    return apiClient.post('/chemistry/stoichiometry/', { formula });
+  async stoichiometry(formula, config = {}) {
+    return apiClient.post('/chemistry/stoichiometry/', { formula }, config);
   },
-  async getSchema() {
-    return apiClient.get('/chemistry/simulate/schema/');
+  async getSchema(config = {}) {
+    return apiClient.get('/chemistry/simulate/schema/', config);
   },
-  async getStoichiometrySchema() {
-    return apiClient.get('/chemistry/stoichiometry/schema/');
+  async getStoichiometrySchema(config = {}) {
+    return apiClient.get('/chemistry/stoichiometry/schema/', config);
   },
 };
 
@@ -122,17 +122,17 @@ export const tribologyAPI = {
 };
 
 export const biologyAPI = {
-  analyzeDna(sequence) {
-    return apiClient.post('/biology/dna/analyze/', { sequence });
+  analyzeDna(sequence, config = {}) {
+    return apiClient.post('/biology/dna/analyze/', { sequence }, config);
   },
-  getPresets() {
-    return apiClient.get('/biology/dna/presets/');
+  getPresets(config = {}) {
+    return apiClient.get('/biology/dna/presets/', config);
   },
-  getCellStructures() {
-    return apiClient.get('/biology/cells/structures/');
+  getCellStructures(config = {}) {
+    return apiClient.get('/biology/cells/structures/', config);
   },
-  simulateInfection(params) {
-    return apiClient.post('/biology/infection/simulate/', params);
+  simulateInfection(params, config = {}) {
+    return apiClient.post('/biology/infection/simulate/', params, config);
   },
 };
 

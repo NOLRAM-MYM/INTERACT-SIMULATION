@@ -20,7 +20,7 @@
 // (The vendored plotly is plotly.js-dist@2.33.0, the same major version npm
 // resolves to; only three actually differs.)
 
-import { showToast, showLoading, hideLoading, retranslate } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, formatNumber, formatSci } from '../modules/shared/utils.js';
 // Shared axios client: CSRF header, 30 s timeout, envelope unwrapping and
 // normalised errors — replacing this page's own copy of the same fetch wrapper.
 import { tribologyAPI, describeApiError, latestOnly, isSuperseded } from '../modules/shared/api.js';
@@ -32,6 +32,14 @@ import {
 
 // Only the newest in-flight solve is allowed to repaint the page.
 const solveTribology = latestOnly((params, config) => tribologyAPI.calculate(params, config));
+
+let lastInputs = null;
+let lastResult = null;
+
+function tr(key, fallback) {
+  const lang = localStorage.getItem('app-language') || 'pt';
+  return window.TRANSLATIONS?.[lang]?.[key] || fallback;
+}
 
 // -----------------------------------------------------------------
 // 1. FORM & PRESET MANAGER
@@ -60,6 +68,7 @@ const FormManager = {
         document.getElementById('roughness_um').value = p.roughness;
         document.getElementById('load_n').value = p.load;
         showToast(`Preset: Loaded ${e.target.value.replace('_', ' ').toUpperCase()} parameters`, 'info', 2000);
+        this.handleSubmit(true);
       }
     });
 
@@ -116,6 +125,8 @@ const FormManager = {
     try {
       // Already unwrapped from the {status, data} envelope by the client.
       result = await solveTribology(inputs);
+      lastInputs = inputs;
+      lastResult = result;
     } catch (e) {
       // A superseded request is not a failure — a newer solve is already running.
       if (isSuperseded(e)) return;
@@ -177,13 +188,13 @@ const UIUpdater = {
     const g = result.geometry;
     
     // Top badges
-    document.getElementById('lambda-value').textContent = e.lambda_parameter.toFixed(3);
-    document.getElementById('hmin-value').textContent = e.h_min_um.toFixed(4) + ' μm';
+    document.getElementById('lambda-value').textContent = formatNumber(e.lambda_parameter, 3);
+    document.getElementById('hmin-value').textContent = formatNumber(e.h_min_um, 4) + ' μm';
 
     // Status Workbench badge
     const statusTag = document.getElementById('workbench-status');
     if (statusTag) {
-      statusTag.textContent = `${regimeLabel(e.regime_code, e.regime)} (Λ=${e.lambda_parameter.toFixed(2)})`;
+      statusTag.textContent = `${regimeLabel(e.regime_code, e.regime)} (Λ=${formatNumber(e.lambda_parameter, 2)})`;
       statusTag.className = 'regime-tag';
       if (e.regime_code === 'boundary') statusTag.classList.add('regime-tag--turbulent'); // Red-ish
       else if (e.regime_code === 'mixed') statusTag.classList.add('regime-tag--transition'); // Yellow-ish
@@ -191,11 +202,11 @@ const UIUpdater = {
     }
 
     // KPI Cards
-    document.getElementById('kpi-ratio-val').textContent = g.gear_ratio.toFixed(2);
+    document.getElementById('kpi-ratio-val').textContent = formatNumber(g.gear_ratio, 2);
     document.getElementById('kpi-ratio-desc').textContent = `${inputs.pinion_teeth}T / ${inputs.gear_teeth}T`;
-    document.getElementById('kpi-velocity-val').textContent = e.pitch_line_velocity_m_s.toFixed(2);
+    document.getElementById('kpi-velocity-val').textContent = formatNumber(e.pitch_line_velocity_m_s, 2);
     document.getElementById('kpi-regime-val').textContent = regimeLabel(e.regime_code, e.regime);
-    document.getElementById('kpi-lambda-desc').textContent = `Lambda Λ = ${e.lambda_parameter.toFixed(3)}`;
+    document.getElementById('kpi-lambda-desc').textContent = `Lambda Λ = ${formatNumber(e.lambda_parameter, 3)}`;
 
     // Add colored borders and backgrounds based on EHL status
     const kpiLambda = document.getElementById('kpi-lambda-card');
@@ -211,16 +222,16 @@ const UIUpdater = {
     }
 
     // Detailed Table
-    document.getElementById('tbl-d1').textContent = g.pitch_diameter_pinion_mm.toFixed(2) + ' mm';
-    document.getElementById('tbl-d2').textContent = g.pitch_diameter_gear_mm.toFixed(2) + ' mm';
-    document.getElementById('tbl-a').textContent = g.center_distance_mm.toFixed(2) + ' mm';
-    document.getElementById('tbl-u').textContent = e.entrainment_velocity_m_s.toFixed(3) + ' m/s';
-    document.getElementById('tbl-f').textContent = e.normal_load_n.toFixed(1) + ' N';
-    document.getElementById('tbl-radius').textContent = (e.equivalent_radius_m * 1000).toFixed(2) + ' mm';
-    document.getElementById('tbl-u-param').textContent = e.u_dimensionless.toExponential(4);
-    document.getElementById('tbl-w-param').textContent = e.w_dimensionless.toExponential(4);
-    document.getElementById('tbl-hmin').textContent = e.h_min_um.toFixed(5) + ' μm';
-    document.getElementById('tbl-lambda').textContent = e.lambda_parameter.toFixed(4);
+    document.getElementById('tbl-d1').textContent = formatNumber(g.pitch_diameter_pinion_mm, 2) + ' mm';
+    document.getElementById('tbl-d2').textContent = formatNumber(g.pitch_diameter_gear_mm, 2) + ' mm';
+    document.getElementById('tbl-a').textContent = formatNumber(g.center_distance_mm, 2) + ' mm';
+    document.getElementById('tbl-u').textContent = formatNumber(e.entrainment_velocity_m_s, 3) + ' m/s';
+    document.getElementById('tbl-f').textContent = formatNumber(e.normal_load_n, 1) + ' N';
+    document.getElementById('tbl-radius').textContent = formatNumber(e.equivalent_radius_m * 1000, 2) + ' mm';
+    document.getElementById('tbl-u-param').textContent = formatSci(e.u_dimensionless, 5);
+    document.getElementById('tbl-w-param').textContent = formatSci(e.w_dimensionless, 5);
+    document.getElementById('tbl-hmin').textContent = formatNumber(e.h_min_um, 5) + ' μm';
+    document.getElementById('tbl-lambda').textContent = formatNumber(e.lambda_parameter, 4);
   }
 };
 
@@ -348,6 +359,10 @@ const ThreeGears = {
   pinionTeeth: 20,
   gearTeeth: 40,
   module: 3.0,
+  rpm: 1500,
+  animating: true,
+  speedMultiplier: 1,
+  _geoSignature: null,
 
   targetCameraPos: null,
   // Filled in by init(). Constructing a THREE.Vector3 at module-evaluation time
@@ -475,6 +490,23 @@ const ThreeGears = {
     this.loop = createAnimationLoop(() => this.renderFrame());
     this.loop.start();
 
+    const toggleBtn = document.getElementById('toggle-animation');
+    toggleBtn?.addEventListener('click', () => {
+      this.animating = !this.animating;
+      const key = this.animating ? 'trib-btn-pause' : 'trib-btn-resume';
+      const fallback = this.animating
+        ? (toggleBtn.dataset.labelPause || '⏸ Pause')
+        : (toggleBtn.dataset.labelResume || '▶ Resume');
+      toggleBtn.setAttribute('aria-pressed', String(!this.animating));
+      toggleBtn.setAttribute('data-i18n', key);
+      toggleBtn.textContent = tr(key, fallback);
+    });
+
+    const speedSelect = document.getElementById('sim-speed');
+    speedSelect?.addEventListener('change', (e) => {
+      this.speedMultiplier = parseFloat(e.target.value) || 1;
+    });
+
     window.addEventListener('resize', () => this.onResize());
   },
 
@@ -546,13 +578,7 @@ const ThreeGears = {
   },
 
   updateGears(module, Z1, Z2, rpm, lambda, regimeCode) {
-    // 1. Remove old meshes, releasing their GPU buffers. These are
-    // ExtrudeGeometry built from an N-tooth THREE.Shape — the most expensive
-    // geometry in the project — and this runs on every debounced re-solve, so
-    // detaching without disposing leaked a full gear pair per keystroke.
-    this.pinionMesh = disposeAndRemove(this.scene, this.pinionMesh);
-    this.gearMesh = disposeAndRemove(this.scene, this.gearMesh);
-    this.filmIndicator = disposeAndRemove(this.scene, this.filmIndicator);
+    if (!this.scene) return;
 
     this.module = module;
     this.pinionTeeth = Z1;
@@ -561,48 +587,58 @@ const ThreeGears = {
     // Rotation speed based on RPM input
     this.pinionSpeed = (rpm / 1500.0) * 0.4;
 
-    // 2. Standard pitch diameters
-    const d1 = module * Z1;
-    const d2 = module * Z2;
-    const r1 = d1 / 2.0;
-    const r2 = d2 / 2.0;
-
-    // Scale viewport coordinates so max gear radius is scaled to 1.1 units
-    const maxR = Math.max(r1, r2);
-    const scale = 1.1 / maxR;
-    const r1_s = r1 * scale;
-    const r2_s = r2 * scale;
     const thick_s = 0.22;
+    const geoSignature = `${module}:${Z1}:${Z2}:${thick_s}`;
 
-    // 3. Materials
-    const pinionMat = new THREE.MeshPhongMaterial({ color: 0x60a5fa, shininess: 80, specular: 0x555555 });
-    const gearMat = new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 80, specular: 0x555555 });
+    // Rebuild the heavy ExtrudeGeometry meshes only when tooth geometry changes;
+    // RPM, load, or viscosity edits smoothly update velocity & film visuals.
+    if (this._geoSignature !== geoSignature || !this.pinionMesh || !this.gearMesh) {
+      this.pinionMesh = disposeAndRemove(this.scene, this.pinionMesh);
+      this.gearMesh = disposeAndRemove(this.scene, this.gearMesh);
 
-    // 4. Create Geometries
-    const pinionGeo = this.createGearGeometry(r1_s, Z1, thick_s);
-    const gearGeo = this.createGearGeometry(r2_s, Z2, thick_s);
+      const d1 = module * Z1;
+      const d2 = module * Z2;
+      const r1 = d1 / 2.0;
+      const r2 = d2 / 2.0;
 
-    // Center geometry origins to be in middle of gear
-    pinionGeo.center();
-    gearGeo.center();
+      const maxR = Math.max(r1, r2);
+      const scale = 1.1 / maxR;
+      const r1_s = r1 * scale;
+      const r2_s = r2 * scale;
 
-    this.pinionMesh = new THREE.Mesh(pinionGeo, pinionMat);
-    this.gearMesh = new THREE.Mesh(gearGeo, gearMat);
+      const pinionMat = new THREE.MeshPhongMaterial({ color: 0x60a5fa, shininess: 80, specular: 0x555555 });
+      const gearMat = new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 80, specular: 0x555555 });
 
-    // Position them so their pitch point contact is at the exact origin (0,0,0)
-    this.pinionMesh.position.set(-r1_s, 0, 0);
-    this.gearMesh.position.set(r2_s, 0, 0);
+      const pinionGeo = this.createGearGeometry(r1_s, Z1, thick_s);
+      const gearGeo = this.createGearGeometry(r2_s, Z2, thick_s);
 
-    this.scene.add(this.pinionMesh);
-    this.scene.add(this.gearMesh);
+      pinionGeo.center();
+      gearGeo.center();
 
-    // 5. Contact point oil film indicator
+      this.pinionMesh = new THREE.Mesh(pinionGeo, pinionMat);
+      this.gearMesh = new THREE.Mesh(gearGeo, gearMat);
+
+      this.pinionMesh.position.set(-r1_s, 0, 0);
+      this.gearMesh.position.set(r2_s, 0, 0);
+
+      this.scene.add(this.pinionMesh);
+      this.scene.add(this.gearMesh);
+      this._geoSignature = geoSignature;
+    }
+
+    // Contact point oil film indicator — update color & scale in place
     const filmColor = regimeCode === 'boundary' ? 0xef4444 : (regimeCode === 'mixed' ? 0xf59e0b : 0x34d399);
-    const filmGeo = new THREE.SphereGeometry(0.045, 16, 16);
-    const filmMat = new THREE.MeshBasicMaterial({ color: filmColor, transparent: true, opacity: 0.85 });
-    this.filmIndicator = new THREE.Mesh(filmGeo, filmMat);
-    this.filmIndicator.position.set(0, 0, thick_s / 2);
-    this.scene.add(this.filmIndicator);
+    const filmScale = Math.min(1.4, Math.max(0.75, 0.75 + (lambda || 0) * 0.08));
+    if (!this.filmIndicator) {
+      const filmGeo = new THREE.SphereGeometry(0.045, 16, 16);
+      const filmMat = new THREE.MeshBasicMaterial({ color: filmColor, transparent: true, opacity: 0.85 });
+      this.filmIndicator = new THREE.Mesh(filmGeo, filmMat);
+      this.filmIndicator.position.set(0, 0, thick_s / 2);
+      this.scene.add(this.filmIndicator);
+    } else {
+      this.filmIndicator.material.color.setHex(filmColor);
+    }
+    this.filmIndicator.scale.setScalar(filmScale);
   },
 
   renderFrame() {
@@ -621,8 +657,8 @@ const ThreeGears = {
     // the whole elapsed-time axis at once, so both gears jumped instantly to a
     // completely different phase — and since only the pinion angle was rescaled
     // while the mesh offset stayed fixed, the teeth visibly stopped meshing.
-    if (this.pinionMesh && this.gearMesh) {
-      this.pinionAngle += deltaS * this.pinionSpeed;
+    if (this.animating && this.pinionMesh && this.gearMesh) {
+      this.pinionAngle += deltaS * this.pinionSpeed * this.speedMultiplier;
 
       const theta1 = this.pinionAngle;
       // Rotation of Gear is opposite and ratioed
@@ -696,6 +732,37 @@ const ThreeGears = {
 document.addEventListener('DOMContentLoaded', () => {
   FormManager.init();
   ThreeGears.init();
+
+  window.registerSimulationExport?.(() => {
+    if (!lastResult || !lastInputs) return null;
+    const g = lastResult.geometry || {};
+    const e = lastResult.ehl || {};
+    const sweep = lastResult.sweep || {};
+    return {
+      module: 'tribology',
+      inputs: { ...lastInputs },
+      scalars: {
+        gear_ratio: g.gear_ratio,
+        pitch_diameter_pinion_mm: g.pitch_diameter_pinion_mm,
+        pitch_diameter_gear_mm: g.pitch_diameter_gear_mm,
+        center_distance_mm: g.center_distance_mm,
+        pitch_line_velocity_m_s: e.pitch_line_velocity_m_s,
+        entrainment_velocity_m_s: e.entrainment_velocity_m_s,
+        normal_load_n: e.normal_load_n,
+        equivalent_radius_m: e.equivalent_radius_m,
+        u_dimensionless: e.u_dimensionless,
+        w_dimensionless: e.w_dimensionless,
+        h_min_um: e.h_min_um,
+        lambda_parameter: e.lambda_parameter,
+        regime: e.regime,
+        regime_code: e.regime_code,
+      },
+      series: {
+        pinion_rpm: sweep.rpms || [],
+        lambda_parameter: sweep.lambdas || [],
+      },
+    };
+  });
 });
 
 // Re-apply translations once the controller above has built its DOM. The

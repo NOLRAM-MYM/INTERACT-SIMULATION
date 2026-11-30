@@ -16,7 +16,7 @@
  */
 
 import { fluidsAPI, describeApiError, latestOnly, isSuperseded } from '../modules/shared/api.js';
-import { showToast, showLoading, hideLoading, retranslate } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, formatNumber } from '../modules/shared/utils.js';
 import { PlotlyCharts } from '../modules/fluids/fluids-plotly.js';
 import { ThreePipe } from '../modules/fluids/fluids-three.js';
 
@@ -29,6 +29,7 @@ const solvePipeFlow = latestOnly((params, config) => fluidsAPI.calculate(params,
 // -----------------------------------------------------------------
 let referenceResult = null;
 let lastResult = null;
+let lastInputs = null;
 
 // -----------------------------------------------------------------
 // FORM MANAGER
@@ -142,6 +143,7 @@ const FormManager = {
       // {"status": "success", "data": ...} envelope.
       result = await solvePipeFlow(data);
       lastResult = result;
+      lastInputs = data;
     } catch (err) {
       // A superseded request is not a failure — a newer solve is already running.
       if (isSuperseded(err)) return;
@@ -188,28 +190,28 @@ const UIUpdater = {
     }
 
     // KPI Cards
-    this.set('kpi-velocity-val', result.velocity_m_s.toFixed(3));
-    this.set('kpi-re-val',       this.formatNumber(result.reynolds_number));
-    this.set('kpi-friction-val', result.friction_factor.toFixed(6));
-    this.set('kpi-dp-major-val', this.formatNumber(result.pressure_drop_major_pa));
-    this.set('kpi-dp-minor-val', this.formatNumber(result.pressure_drop_minor_pa));
-    this.set('kpi-dp-total-val', result.pressure_drop_total_bar.toFixed(5));
+    this.set('kpi-velocity-val', formatNumber(result.velocity_m_s, 3));
+    this.set('kpi-re-val',       formatNumber(result.reynolds_number, 2));
+    this.set('kpi-friction-val', formatNumber(result.friction_factor, 6));
+    this.set('kpi-dp-major-val', formatNumber(result.pressure_drop_major_pa, 2));
+    this.set('kpi-dp-minor-val', formatNumber(result.pressure_drop_minor_pa, 2));
+    this.set('kpi-dp-total-val', formatNumber(result.pressure_drop_total_bar, 5));
 
     // Top badges
     this.set('regime-value', result.flow_regime);
-    this.set('re-value', this.formatNumber(result.reynolds_number));
-    this.set('dp-value', result.pressure_drop_total_bar.toFixed(4) + ' bar');
+    this.set('re-value', formatNumber(result.reynolds_number, 2));
+    this.set('dp-value', formatNumber(result.pressure_drop_total_bar, 4) + ' bar');
 
     // Results Table
-    this.set('tbl-velocity',     result.velocity_m_s.toFixed(4) + ' m/s');
-    this.set('tbl-re',           this.formatNumber(result.reynolds_number));
+    this.set('tbl-velocity',     formatNumber(result.velocity_m_s, 4) + ' m/s');
+    this.set('tbl-re',           formatNumber(result.reynolds_number, 2));
     this.set('tbl-regime',       result.flow_regime);
-    this.set('tbl-ff',           result.friction_factor.toFixed(8));
+    this.set('tbl-ff',           formatNumber(result.friction_factor, 8));
     this.set('tbl-ffmethod',     result.friction_method);
-    this.set('tbl-dp-major',     this.formatNumber(result.pressure_drop_major_pa));
-    this.set('tbl-dp-minor',     this.formatNumber(result.pressure_drop_minor_pa));
-    this.set('tbl-dp-total-pa',  this.formatNumber(result.pressure_drop_total_pa));
-    this.set('tbl-dp-total-bar', result.pressure_drop_total_bar.toFixed(6));
+    this.set('tbl-dp-major',     formatNumber(result.pressure_drop_major_pa, 2));
+    this.set('tbl-dp-minor',     formatNumber(result.pressure_drop_minor_pa, 2));
+    this.set('tbl-dp-total-pa',  formatNumber(result.pressure_drop_total_pa, 2));
+    this.set('tbl-dp-total-bar', formatNumber(result.pressure_drop_total_bar, 6));
 
     // Hagen-Poiseuille (laminar only)
     const hpCard = document.getElementById('hp-card');
@@ -243,13 +245,6 @@ const UIUpdater = {
   set(id, value) {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
-  },
-
-  formatNumber(n) {
-    if (n === undefined || n === null) return '—';
-    if (Math.abs(n) >= 1e6)  return n.toExponential(3);
-    if (Math.abs(n) >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
-    return n.toFixed(2);
   },
 };
 
@@ -291,6 +286,35 @@ document.addEventListener('DOMContentLoaded', async () => {
   await FormManager.init();
   ThreePipe.init();
   initComparisonMode();
+
+  window.registerSimulationExport?.(() => {
+    if (!lastResult || !lastInputs) return null;
+    const qLPM = (lastResult.sweep_flow_rates_m3_s || []).map(q => q * 60000);
+    const dpBar = (lastResult.sweep_pressure_drops_pa || []).map(p => p / 1e5);
+    return {
+      module: 'fluids',
+      inputs: { ...lastInputs },
+      scalars: {
+        velocity_m_s: lastResult.velocity_m_s,
+        reynolds_number: lastResult.reynolds_number,
+        flow_regime: lastResult.flow_regime,
+        friction_factor: lastResult.friction_factor,
+        friction_method: lastResult.friction_method,
+        pressure_drop_major_pa: lastResult.pressure_drop_major_pa,
+        pressure_drop_minor_pa: lastResult.pressure_drop_minor_pa,
+        pressure_drop_total_pa: lastResult.pressure_drop_total_pa,
+        pressure_drop_total_bar: lastResult.pressure_drop_total_bar,
+      },
+      series: {
+        sweep_flow_rate_m3_s: lastResult.sweep_flow_rates_m3_s || [],
+        sweep_flow_rate_lpm: qLPM,
+        sweep_pressure_drop_pa: lastResult.sweep_pressure_drops_pa || [],
+        sweep_pressure_drop_bar: dpBar,
+        profile_r_over_R: lastResult.radial_positions || [],
+        profile_velocity_m_s: lastResult.velocity_profile || [],
+      },
+    };
+  });
 
   // Solve the default pipe straight away, like every other module, so the
   // results panel and the particle field open populated instead of on "—".

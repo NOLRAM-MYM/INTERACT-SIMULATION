@@ -125,6 +125,10 @@ class TestMagnetismService:
         res_neg = MagnetismService.compute_lorentz(q_uc=-10.0, m_mg=1.0, v0=[10.0, 10.0, 0.0], B=[0.0, 0.0, 1.0])
 
         assert len(res_pos['x']) > 0
+        assert len(res_pos['t']) == len(res_pos['x'])
+        assert res_pos['t'][0] == 0.0
+        assert all(isinstance(ti, float) for ti in res_pos['t'])
+        assert all(b > a for a, b in zip(res_pos['t'], res_pos['t'][1:]))
         assert res_pos['stats']['larmor_radius_m'] > 0
         assert res_pos['stats']['cyclotron_frequency_hz'] > 0
         # Opposite charges must produce opposite force components
@@ -183,6 +187,8 @@ class TestMagnetismAPI:
         response = api_client.post(url, payload, format='json')
         assert response.status_code == 200
         assert response.data['status'] == 'success'
+        assert 't' in response.data['data']
+        assert len(response.data['data']['t']) == len(response.data['data']['x'])
         assert 'x' in response.data['data']
         assert 'stats' in response.data['data']
 

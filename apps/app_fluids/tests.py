@@ -271,6 +271,27 @@ class TestFrictionCorrelationIsExplicit:
             result.pressure_drop_total_bar * 1e5, rel=0.02
         )
 
+    def test_sweep_includes_minor_losses(self, water_pipe_input):
+        """With fittings present, the Q-ΔP sweep must match total ΔP (major + minor)."""
+        import numpy as np
+
+        fittings_input = PipeFlowInput(
+            **{
+                **water_pipe_input.__dict__,
+                'num_elbows_90': 4,
+                'num_gate_valves_open': 2,
+                'num_check_valves': 1,
+            }
+        )
+        result = PipeFlowService(fittings_input).compute()
+        assert result.pressure_drop_minor_pa > 0
+
+        q = np.array(result.sweep_flow_rates_m3_s)
+        dp = np.array(result.sweep_pressure_drops_pa)
+        interpolated = float(np.interp(fittings_input.flow_rate_m3_s, q, dp))
+        assert interpolated == pytest.approx(result.pressure_drop_total_pa, rel=0.02)
+        assert interpolated > result.pressure_drop_major_pa
+
 
 # ===========================================================================
 # API Integration Tests

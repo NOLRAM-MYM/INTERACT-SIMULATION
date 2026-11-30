@@ -20,7 +20,7 @@
 // (The vendored plotly is plotly.js-dist@2.33.0, the same major version npm
 // resolves to; only three actually differs.)
 
-import { showToast, showLoading, hideLoading, retranslate } from '../modules/shared/utils.js';
+import { showToast, showLoading, hideLoading, retranslate, formatNumber, formatSci } from '../modules/shared/utils.js';
 // The shared axios client (CSRF header, 30 s timeout, envelope unwrapping and
 // error normalisation) replaces the hand-rolled fetch wrapper this page used to
 // carry — one of four near-identical copies across the page bundles.
@@ -41,6 +41,7 @@ const solveBeam = latestOnly((params, config) => materialsAPI.beamDeflection(par
 let referenceResult = null;
 let lastResult = null;
 let lastLength = null;
+let lastInputs = null;
 
 // Young's modulus [GPa] and the strength used for the safety factor [MPa].
 // Plain concrete in bending fails in tension (≈ 3 MPa), not at its 30 MPa
@@ -58,8 +59,6 @@ function tr(key, fallback, value) {
   const text = window.TRANSLATIONS?.[lang]?.[key] || fallback;
   return value === undefined ? text : text.replace('{v}', value);
 }
-
-const fmt = (v, digits = 2) => (v == null ? '—' : Number(v).toFixed(digits));
 
 // -----------------------------------------------------------------
 // 2. FORM & INPUT MANAGER
@@ -189,6 +188,7 @@ const FormManager = {
       result = await solveBeam(inputs);
       lastResult = result;
       lastLength = inputs.length_m;
+      lastInputs = inputs;
     } catch (e) {
       // A superseded request is not a failure — a newer solve is already running.
       if (isSuperseded(e)) return;
@@ -245,16 +245,16 @@ const UIUpdater = {
       const sf = result.safety_factor;
       let text, level;
       if (sf != null && sf < 1) {
-        text = `${tr('materials-status-yield', 'Escoamento!')} SF ${sf.toFixed(2)}`;
+        text = `${tr('materials-status-yield', 'Escoamento!')} SF ${formatNumber(sf, 2)}`;
         level = 'turbulent';
       } else if (!result.deflection_ok) {
         text = tr('materials-status-sag', 'Flecha excessiva');
         level = 'transition';
       } else if (sf != null) {
-        text = `SF ${sf.toFixed(2)}`;
+        text = `SF ${formatNumber(sf, 2)}`;
         level = sf < 1.5 ? 'transition' : 'laminar';
       } else {
-        text = `δ ${result.max_deflection_mm.toFixed(2)} mm`;
+        text = `δ ${formatNumber(result.max_deflection_mm, 2)} mm`;
         level = 'laminar';
       }
       statusTag.textContent = text;
@@ -266,35 +266,35 @@ const UIUpdater = {
       if (el) el.textContent = text;
     };
     const stress = result.max_stress_mpa;
-    setText('kpi-moment-val', fmt(result.max_moment_nm / 1000));
-    setText('kpi-stress-val', stress == null ? '—' : fmt(stress, 1));
-    setText('kpi-sf-val', result.safety_factor == null ? '—' : fmt(result.safety_factor));
+    setText('kpi-moment-val', formatNumber(result.max_moment_nm / 1000, 2));
+    setText('kpi-stress-val', stress == null ? '—' : formatNumber(stress, 1));
+    setText('kpi-sf-val', result.safety_factor == null ? '—' : formatNumber(result.safety_factor, 2));
 
     const ratio = result.span_deflection_ratio;
     setText('tbl-service', ratio == null ? '—'
       : `L/${Math.round(ratio)} — ${result.deflection_ok ? tr('materials-service-ok', 'atende') : tr('materials-service-fail', 'excede o limite')} (L/${result.deflection_limit_ratio})`);
     const r = result.reactions || {};
-    setText('tbl-reactions', r.fixed_moment_nm
-      ? `R = ${fmt(r.left_n / 1000)} kN · M_eng = ${fmt(r.fixed_moment_nm / 1000)} kN·m`
-      : `R₁ = ${fmt(r.left_n / 1000)} kN · R₂ = ${fmt(r.right_n / 1000)} kN`);
-    setText('tbl-max-shear', `${fmt(result.max_shear_n / 1000)} kN`);
-    setText('tbl-max-moment', `${fmt(result.max_moment_nm / 1000)} kN·m`);
-    setText('tbl-stress', stress == null ? tr('materials-na', '— (informe c)') : `${fmt(stress, 1)} MPa`);
-    setText('tbl-sf', result.safety_factor == null ? '—' : fmt(result.safety_factor));
+    setText('tbl-reactions', r.fixed_moment_nm != null
+      ? `R = ${formatNumber(r.left_n / 1000, 2)} kN · M_eng = ${formatNumber(r.fixed_moment_nm / 1000, 2)} kN·m`
+      : `R₁ = ${formatNumber(r.left_n / 1000, 2)} kN · R₂ = ${formatNumber(r.right_n / 1000, 2)} kN`);
+    setText('tbl-max-shear', `${formatNumber(result.max_shear_n / 1000, 2)} kN`);
+    setText('tbl-max-moment', `${formatNumber(result.max_moment_nm / 1000, 2)} kN·m`);
+    setText('tbl-stress', stress == null ? tr('materials-na', '— (informe c)') : `${formatNumber(stress, 1)} MPa`);
+    setText('tbl-sf', result.safety_factor == null ? '—' : formatNumber(result.safety_factor, 2));
 
-    document.getElementById('rigidity-value').textContent = EI.toExponential(3) + ' N·m²';
-    document.getElementById('deflection-value').textContent = result.max_deflection_mm.toFixed(3) + ' mm';
+    document.getElementById('rigidity-value').textContent = formatSci(EI, 4) + ' N·m²';
+    document.getElementById('deflection-value').textContent = formatNumber(result.max_deflection_mm, 3) + ' mm';
 
-    document.getElementById('kpi-rigidity-val').textContent = EI.toExponential(2);
-    document.getElementById('kpi-area-val').textContent = inputs.area_m2 > 0 ? inputs.area_m2.toFixed(4) : 'Unknown';
-    document.getElementById('kpi-deflection-val').textContent = result.max_deflection_mm.toFixed(3);
+    document.getElementById('kpi-rigidity-val').textContent = formatSci(EI, 3);
+    document.getElementById('kpi-area-val').textContent = inputs.area_m2 > 0 ? formatNumber(inputs.area_m2, 4) : 'Unknown';
+    document.getElementById('kpi-deflection-val').textContent = formatNumber(result.max_deflection_mm, 3);
 
     // Table
-    document.getElementById('tbl-length').textContent = inputs.length_m.toFixed(1) + ' m';
-    document.getElementById('tbl-modulus').textContent = inputs.youngs_modulus_gpa.toFixed(1) + ' GPa';
-    document.getElementById('tbl-moment').textContent = inputs.second_moment_m4.toExponential(4) + ' m⁴';
-    document.getElementById('tbl-rigidity').textContent = EI.toExponential(4) + ' N·m²';
-    document.getElementById('tbl-load').textContent = inputs.load_kn.toFixed(1) + ' kN';
+    document.getElementById('tbl-length').textContent = formatNumber(inputs.length_m, 1) + ' m';
+    document.getElementById('tbl-modulus').textContent = formatNumber(inputs.youngs_modulus_gpa, 1) + ' GPa';
+    document.getElementById('tbl-moment').textContent = formatSci(inputs.second_moment_m4, 4) + ' m⁴';
+    document.getElementById('tbl-rigidity').textContent = formatSci(EI, 4) + ' N·m²';
+    document.getElementById('tbl-load').textContent = formatNumber(inputs.load_kn, 1) + ' kN';
     const loadTypeLabels = {
       point_centre: 'Centered Point (simply supported)',
       uniform: 'Uniform (UDL, simply supported)',
@@ -302,7 +302,7 @@ const UIUpdater = {
       cantilever_uniform: 'Cantilever — Uniform (UDL)',
     };
     document.getElementById('tbl-load-type').textContent = loadTypeLabels[inputs.load_type] || inputs.load_type;
-    document.getElementById('tbl-max-deflection').textContent = result.max_deflection_mm.toFixed(4) + ' mm';
+    document.getElementById('tbl-max-deflection').textContent = formatNumber(result.max_deflection_mm, 4) + ' mm';
   }
 };
 
@@ -865,6 +865,34 @@ const ThreeBeam = {
 document.addEventListener('DOMContentLoaded', () => {
   FormManager.init();
   ThreeBeam.init();
+
+  window.registerSimulationExport?.(() => {
+    if (!lastResult || !lastInputs) return null;
+    const r = lastResult.reactions || {};
+    return {
+      module: 'materials',
+      inputs: { ...lastInputs },
+      scalars: {
+        max_deflection_mm: lastResult.max_deflection_mm,
+        max_moment_nm: lastResult.max_moment_nm,
+        max_shear_n: lastResult.max_shear_n,
+        max_stress_mpa: lastResult.max_stress_mpa ?? null,
+        safety_factor: lastResult.safety_factor ?? null,
+        span_deflection_ratio: lastResult.span_deflection_ratio ?? null,
+        deflection_ok: lastResult.deflection_ok,
+        reaction_left_n: r.left_n ?? null,
+        reaction_right_n: r.right_n ?? null,
+        fixed_moment_nm: r.fixed_moment_nm ?? null,
+      },
+      series: {
+        x: lastResult.x_positions_m || [],
+        M: lastResult.moment_nm || [],
+        V: lastResult.shear_n || [],
+        deflection: lastResult.deflection_m || [],
+        stress: lastResult.stress_mpa || [],
+      },
+    };
+  });
 
   // Diagram switcher above the chart
   document.querySelectorAll('.diagram-switch__btn').forEach(btn => {

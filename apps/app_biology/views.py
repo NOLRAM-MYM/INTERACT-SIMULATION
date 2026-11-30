@@ -2,12 +2,14 @@
 import logging
 from django.views.generic import TemplateView
 from rest_framework.views import APIView
-from rest_framework import serializers, status
+from rest_framework import status
 from apps.core.responses import (
     computation_error_response,
     success_response,
     error_response,
 )
+from apps.core.schema import SerializerSchemaView
+from .serializers import DnaAnalyzeSerializer, InfectionSimulateSerializer
 from .services import (
     DnaMolecularService,
     CellularBiologyService,
@@ -26,27 +28,31 @@ class DnaAnalyzeView(APIView):
     """POST /api/biology/dna/analyze/ — Transcribes and translates DNA sequence."""
 
     def post(self, request, *args, **kwargs):
-        seq = request.data.get('sequence', '')
-        if not seq:
+        serializer = DnaAnalyzeSerializer(data=request.data)
+        if not serializer.is_valid():
             return error_response(
-                message='A sequência de DNA é obrigatória.',
-                code='missing_sequence',
-                http_status=status.HTTP_400_BAD_REQUEST
+                message="Invalid DNA sequence input.",
+                code="validation_error",
+                errors=serializer.errors,
+                http_status=status.HTTP_400_BAD_REQUEST,
             )
 
+        seq = serializer.validated_data['sequence']
         try:
             service = DnaMolecularService()
             result = service.analyze_dna(seq)
             return success_response(result)
-        except ValueError as e:
-            return error_response(
-                message=str(e),
-                code='invalid_dna_sequence',
-                http_status=status.HTTP_400_BAD_REQUEST
+        except Exception as exc:
+            return computation_error_response(
+                exc,
+                view_name="DnaAnalyzeView",
+                view_logger=logger,
             )
-        except Exception as e:
-            logger.exception("Error analyzing DNA: %s", e)
-            return computation_error_response(e, view_name="DnaAnalyzeView", message="Erro ao processar a sequência de DNA.")
+
+
+class DnaAnalyzeSchemaView(SerializerSchemaView):
+    """GET /api/biology/dna/schema/ — Form schema for DNA sequence analysis."""
+    serializer_class = DnaAnalyzeSerializer
 
 
 class DnaPresetsView(APIView):
@@ -73,22 +79,34 @@ class InfectionSimulateView(APIView):
     """POST /api/biology/infection/simulate/ — Runs pathogen-host cellular infection simulation."""
 
     def post(self, request, *args, **kwargs):
-        scenario = request.data.get('scenario', 'virus_animal')
-        initial_load = int(request.data.get('initial_load', 50))
-        immune_level = int(request.data.get('immune_defense_level', 40))
-        treatment = request.data.get('treatment', 'none')
-        steps = int(request.data.get('duration_steps', 30))
+        serializer = InfectionSimulateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Invalid infection simulation parameters.",
+                code="validation_error",
+                errors=serializer.errors,
+                http_status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        data = serializer.validated_data
         try:
             service = InfectionSimulationService()
             result = service.simulate_infection(
-                scenario=scenario,
-                initial_load=initial_load,
-                immune_defense_level=immune_level,
-                treatment=treatment,
-                duration_steps=steps
+                scenario=data['scenario'],
+                initial_load=data['initial_load'],
+                immune_defense_level=data['immune_defense_level'],
+                treatment=data['treatment'],
+                duration_steps=data['duration_steps'],
             )
             return success_response(result)
-        except Exception as e:
-            logger.exception("Error simulating infection: %s", e)
-            return computation_error_response(e, view_name="InfectionSimulateView", message="Erro ao simular dinâmica de infecção celular.")
+        except Exception as exc:
+            return computation_error_response(
+                exc,
+                view_name="InfectionSimulateView",
+                view_logger=logger,
+            )
+
+
+class InfectionSimulateSchemaView(SerializerSchemaView):
+    """GET /api/biology/infection/schema/ — Form schema for cellular infection simulation."""
+    serializer_class = InfectionSimulateSerializer

@@ -83,6 +83,7 @@ export const ThreePipe = {
   endRings:  [],
   pipeRadiusScene: 0.5,
   animating: true,
+  speedMultiplier: 1,
   velocities: [],
   maxVelocity: 1,
 
@@ -208,9 +209,22 @@ export const ThreePipe = {
     // Toggle button. This only pauses the *particle* animation — the render
     // loop keeps running so OrbitControls and the camera presets stay live
     // while paused, which they did not when the toggle stopped rAF outright.
-    document.getElementById('toggle-animation')?.addEventListener('click', (e) => {
+    const toggleBtn = document.getElementById('toggle-animation');
+    toggleBtn?.addEventListener('click', () => {
       this.animating = !this.animating;
-      e.target.textContent = this.animating ? '⏸ Pause' : '▶ Resume';
+      const key = this.animating ? 'fluids-btn-pause' : 'fluids-btn-resume';
+      const lang = localStorage.getItem('app-language') || 'pt';
+      const fallback = this.animating
+        ? (toggleBtn.dataset.labelPause || '⏸ Pause')
+        : (toggleBtn.dataset.labelResume || '▶ Resume');
+      const label = window.TRANSLATIONS?.[lang]?.[key] || window.t?.(key, fallback) || fallback;
+      toggleBtn.setAttribute('aria-pressed', String(!this.animating));
+      toggleBtn.setAttribute('data-i18n', key);
+      toggleBtn.textContent = label;
+    });
+
+    document.getElementById('sim-speed')?.addEventListener('change', (e) => {
+      this.speedMultiplier = parseFloat(e.target.value) || 1;
     });
 
     // Resize handler
@@ -385,7 +399,7 @@ export const ThreePipe = {
     if (this.animating && this.particles) {
       const pos = this.particles.geometry.attributes.position;
       const L   = PIPE_SCENE_LENGTH;
-      const dt  = 0.006;
+      const dt  = 0.006 * this.speedMultiplier;
 
       for (let i = 0; i < pos.count; i++) {
         // Move particle along pipe axis (X direction)

@@ -395,6 +395,43 @@ class CellularBiologyService:
 class InfectionSimulationService:
     """Mathematical and kinetic simulation of cellular infection dynamics."""
 
+    SCENARIO_PROFILES: Dict[str, Dict[str, Any]] = {
+        'virus_animal': {
+            'growth_rate_scale': 1.0,
+            'damage_rate_scale': 1.0,
+            'immune_response_factor': 0.15,
+            'immune_adaptation_rate': 1.2,
+            'atp_drain_factor': 1.8,
+            'protein_synthesis_scale': 1.0,
+            'time_step_hours': 0.8,
+            'effective_treatment': ('antiviral_protease', 0.35),
+        },
+        'bacteriophage_bacteria': {
+            # Lytic phage cycle: rapid eclipse/burst, high metabolic hijack,
+            # prokaryotic innate defense (restriction/CRISPR) without antibodies.
+            'growth_rate_scale': 1.45,
+            'damage_rate_scale': 1.50,
+            'immune_response_factor': 0.09,
+            'immune_adaptation_rate': 0.4,
+            'atp_drain_factor': 2.4,
+            'protein_synthesis_scale': 1.35,
+            'time_step_hours': 0.3,
+            'effective_treatment': ('antibiotic_penicillin', 0.45),
+        },
+        'pathogen_plant': {
+            # Rigid cellulose wall + plasmodesmata slows entry and acute lysis;
+            # stronger baseline PAMP/RNA-silencing containment.
+            'growth_rate_scale': 0.72,
+            'damage_rate_scale': 0.68,
+            'immune_response_factor': 0.18,
+            'immune_adaptation_rate': 0.9,
+            'atp_drain_factor': 1.2,
+            'protein_synthesis_scale': 0.75,
+            'time_step_hours': 1.0,
+            'effective_treatment': ('plant_phytoalexin', 0.30),
+        },
+    }
+
     def simulate_infection(
         self,
         scenario: str = 'virus_animal',
@@ -408,7 +445,7 @@ class InfectionSimulationService:
 
         Args:
             scenario: 'virus_animal', 'bacteriophage_bacteria', or 'pathogen_plant'
-            initial_load: Initial pathogen count (10 - 200)
+            initial_load: Initial pathogen count (1 - 1000)
             immune_defense_level: Cellular immunity / defense efficacy (0 - 100%)
             treatment: 'none', 'antiviral_protease', 'antibiotic_penicillin', 'plant_phytoalexin'
             duration_steps: Number of simulation timeframes
@@ -416,6 +453,10 @@ class InfectionSimulationService:
         Returns:
             Dictionary containing step-by-step telemetry, cell viability, pathogen count, and phase narrative.
         """
+        profile = self.SCENARIO_PROFILES.get(scenario)
+        if profile is None:
+            raise ValueError(f"Unsupported infection scenario: '{scenario}'.")
+
         timeline = []
         pathogen_count = float(initial_load)
         host_cell_health = 100.0  # % viability
@@ -424,13 +465,8 @@ class InfectionSimulationService:
         immune_antibody_level = float(immune_defense_level)
 
         # Treatment modifiers
-        treatment_kill_rate = 0.0
-        if treatment == 'antiviral_protease' and scenario == 'virus_animal':
-            treatment_kill_rate = 0.35
-        elif treatment == 'antibiotic_penicillin' and scenario == 'bacteriophage_bacteria':
-            treatment_kill_rate = 0.45
-        elif treatment == 'plant_phytoalexin' and scenario == 'pathogen_plant':
-            treatment_kill_rate = 0.30
+        effective_drug, effective_rate = profile['effective_treatment']
+        treatment_kill_rate = effective_rate if treatment == effective_drug else 0.0
 
         infection_stage = 'Adsorção e Reconhecimento'
         lysis_occurred = False
@@ -439,28 +475,40 @@ class InfectionSimulationService:
             # Phase Determination
             if t < 5:
                 infection_stage = '1. Adsorção & Ancoragem em Receptores'
-                pathogen_growth_factor = 1.02
-                cell_damage_rate = 0.3
+                base_growth_rate = 0.02
+                base_damage_rate = 0.3
+                base_protein_step = 0.0
             elif t < 12:
                 infection_stage = '2. Penetração & Desnudamento Genômico'
-                pathogen_growth_factor = 1.08
-                cell_damage_rate = 1.2
-                viral_protein_synthesis += 4.5
+                base_growth_rate = 0.08
+                base_damage_rate = 1.2
+                base_protein_step = 4.5
             elif t < 22:
                 infection_stage = '3. Replicação & Sequestro Ribossomal'
-                pathogen_growth_factor = 1.22
-                cell_damage_rate = 3.5
-                viral_protein_synthesis += 9.0
+                base_growth_rate = 0.22
+                base_damage_rate = 3.5
+                base_protein_step = 9.0
             else:
                 infection_stage = '4. Maturação, Brotamento & Lise Celular'
-                pathogen_growth_factor = 1.35
-                cell_damage_rate = 6.0
-                viral_protein_synthesis += 15.0
+                base_growth_rate = 0.35
+                base_damage_rate = 6.0
+                base_protein_step = 15.0
+
+            growth_rate = base_growth_rate * profile['growth_rate_scale']
+            cell_damage_rate = base_damage_rate * profile['damage_rate_scale']
+            viral_protein_synthesis = min(
+                100.0,
+                viral_protein_synthesis + base_protein_step * profile['protein_synthesis_scale'],
+            )
 
             # Immune Response Kinetics
-            immune_clearance = (immune_antibody_level / 100.0) * 0.15 * pathogen_count
+            immune_clearance = (
+                (immune_antibody_level / 100.0)
+                * profile['immune_response_factor']
+                * pathogen_count
+            )
             drug_clearance = treatment_kill_rate * pathogen_count
-            net_pathogen_change = (pathogen_count * (pathogen_growth_factor - 1.0)) - immune_clearance - drug_clearance
+            net_pathogen_change = (pathogen_count * growth_rate) - immune_clearance - drug_clearance
 
             pathogen_count = max(0.0, pathogen_count + net_pathogen_change)
 
@@ -469,7 +517,7 @@ class InfectionSimulationService:
             host_cell_health = max(0.0, host_cell_health - health_drain)
 
             # ATP Consumption by Pathogen replication vs host depletion
-            atp_drain = (pathogen_count / 80.0) * 1.8
+            atp_drain = (pathogen_count / 80.0) * profile['atp_drain_factor']
             cellular_atp = max(0.0, cellular_atp - atp_drain)
 
             if host_cell_health <= 5.0 and not lysis_occurred:
@@ -477,16 +525,19 @@ class InfectionSimulationService:
                 infection_stage = '5. RUPTURA / LISE CELULAR COMPLETA'
 
             # Adaptive immunity rise
-            immune_antibody_level = min(100.0, immune_antibody_level + 1.2)
+            immune_antibody_level = min(
+                100.0,
+                immune_antibody_level + profile['immune_adaptation_rate'],
+            )
 
             timeline.append({
                 'step': t + 1,
-                'time_hours': round((t + 1) * 0.8, 1),
+                'time_hours': round((t + 1) * profile['time_step_hours'], 1),
                 'stage': infection_stage,
                 'pathogen_count': int(pathogen_count),
                 'host_cell_health': round(host_cell_health, 1),
                 'cellular_atp': round(cellular_atp, 1),
-                'viral_protein_pct': round(min(100.0, viral_protein_synthesis), 1),
+                'viral_protein_pct': round(viral_protein_synthesis, 1),
                 'immune_level': round(immune_antibody_level, 1),
                 'status': 'Lise Celular' if host_cell_health < 10 else ('Infectado' if pathogen_count > 50 else 'Controlado')
             })
